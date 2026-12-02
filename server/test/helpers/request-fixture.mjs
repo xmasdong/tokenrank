@@ -1,13 +1,11 @@
-import {DatabaseSync} from 'node:sqlite';
+import {openD1} from '../../node/d1.mjs';
 import {readFileSync} from 'node:fs';
 import {beijingDay} from '../../src/lib.js';
 export function requestFixture(t,worker,{groups=20,users=6}={}){
- const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../../schema.sql',import.meta.url),'utf8'));t?.after(()=>db.close());
- const statements=[];
- const env={DB:{prepare(sql){let values=[];const stmt=db.prepare(sql),args=()=>Object.fromEntries(values.map((v,i)=>[String(i+1),v]));return{
-  bind(...v){values=v;return this;},async first(){statements.push(sql);return stmt.get(args())||null;},async all(){statements.push(sql);return{results:stmt.all(args())};},
-  async run(){statements.push(sql);const r=stmt.run(args());return{meta:{last_row_id:Number(r.lastInsertRowid),changes:r.changes}};},_select:stmt.columns().length>0
- };},async batch(stmts){db.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await(s._select?s.all():s.run()));db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}}}};
+ // The same D1 adapter the Node server uses, so every request test also exercises it.
+ const statements=[],d1=openD1(':memory:',{onQuery:sql=>statements.push(sql)}),db=d1.raw;
+ db.exec(readFileSync(new URL('../../schema.sql',import.meta.url),'utf8'));t?.after(()=>db.close());
+ const env={DB:d1};
  for(let id=1;id<=users;id++){
   db.prepare('INSERT INTO users(id,openid,nickname,avatar_path,created_at,updated_at) VALUES(?,?,?,?,1,1)').run(id,'private-'+id,'成员'+id,id+'.png');
   db.prepare('INSERT INTO mp_sessions VALUES(?,?,?)').run('session-'+id,id,Date.now()+86400000);

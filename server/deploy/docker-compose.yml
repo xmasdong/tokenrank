@@ -1,0 +1,22 @@
+# /home/ubuntu/tokenrank on the server. Nginx Proxy Manager reaches the container by name on the shared network;
+# no host port is published. Secrets and vars come from .env (chmod 600, not in git): see .env.example.
+services:
+  tokenrank-api:
+    build:
+      context: ./src
+      dockerfile: server/deploy/Dockerfile
+    image: tokenrank-api:latest
+    container_name: tokenrank-api
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data
+    networks:
+      - markert_markert-network
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+networks:
+  markert_markert-network:
+    external: true
