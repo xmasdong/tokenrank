@@ -9,7 +9,37 @@ export const entry = resolve(import.meta.dirname, '../bin/tokenrank.js');
 const xml = text => String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
 const ps = text => "'" + String(text).replaceAll("'", "''") + "'";
 const run = (cmd, args) => execFileSync(cmd, args, { stdio: 'pipe' });
-export function plist({ node = process.execPath, script = entry, dir = SYNC_DIR } = {}) {
+/** Homebrew deletes a formula's versioned Cellar folder on upgrade, so a service naming
+ * .../Cellar/node/26.0.0/bin/node stops starting. Name the formula's stable opt/ link instead. */
+export function stableNode(execPath = process.execPath) {
+  const match = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(execPath);
+  if (!match) return execPath;
+  const link = `${match[1]}/opt/${match[2]}/bin/node`;
+  try { return realpathSync(link) === realpathSync(execPath) ? link : execPath; } catch { return execPath; }
+}
+
+/** Point launchd services whose Node binary no longer exists at the current stable Node and reload them.
+ * Only the program path changes; the entry, arguments and labels stay as their owners wrote them. */
+export function repairNodePaths({ home = homedir(), node = stableNode(), runner = run, log = console.log,
+  labels = ['com.tokenwatcher.server', 'com.tokenmeter.server', LABEL] } = {}) {
+  const repaired = [];
+  for (const label of labels) {
+    const file = join(home, 'Library', 'LaunchAgents', label + '.plist');
+    if (!existsSync(file)) continue;
+    const text = readFileSync(file, 'utf8');
+    const first = /<key>ProgramArguments<\/key>\s*<array>\s*<string>(.*?)<\/string>/s.exec(text);
+    const old = first && first[1].replace(/&(amp|lt|gt|quot|apos);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e]));
+    if (!old || !/\/node$/.test(old) || existsSync(old) || !existsSync(node)) continue;
+    writeFileSync(file, text.replace(first[0], first[0].replace(`<string>${first[1]}</string>`, `<string>${xml(node)}</string>`)));
+    try { runner('launchctl', ['bootout', `gui/${process.getuid()}/${label}`]); } catch {}
+    runner('launchctl', ['bootstrap', `gui/${process.getuid()}`, file]);
+    log(`${label} 指向的 Node 已不存在（${old}，多半是 Homebrew 升级后删除），已改为 ${node} 并重新启动。`);
+    repaired.push(label);
+  }
+  return repaired;
+}
+
+export function plist({ node = stableNode(), script = entry, dir = SYNC_DIR } = {}) {
   const args = [node, '--no-warnings', script, 'watch'];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>
 <key>Label</key><string>${LABEL}</string>
@@ -29,7 +59,7 @@ export function installAgent({ dryRun = false, platform = process.platform, home
   const vbs = join(dir, 'sync.vbs');
   const macPath = join(home, 'Library', 'LaunchAgents', LABEL + '.plist');
   if (!['darwin', 'win32', 'linux'].includes(platform)) throw new Error('当前平台请使用 tokenrank watch 手动运行');
-  if (dryRun) { log(platform === 'darwin' ? plist({ dir }) : platform === 'win32' ? windowsScript() : `tokenrank-sync.service: ${process.execPath} ${entry} watch`); return; }
+  if (dryRun) { log(platform === 'darwin' ? plist({ dir }) : platform === 'win32' ? windowsScript() : `tokenrank-sync.service: ${stableNode()} ${entry} watch`); return; }
   mkdirSync(join(dir, 'logs'), { recursive: true, mode: 0o700 });
   if (platform === 'darwin') {
     mkdirSync(join(home, 'Library', 'LaunchAgents'), { recursive: true });
@@ -49,7 +79,7 @@ export function installAgent({ dryRun = false, platform = process.platform, home
     const unitDir = join(home, '.config', 'systemd', 'user');
     mkdirSync(unitDir, { recursive: true });
     const quote = s => '"' + s.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('%', '%%') + '"';
-    writeFileSync(join(unitDir, 'tokenrank-sync.service'), `[Unit]\nDescription=TokenRank read-only sync\n[Service]\nExecStart=${quote(process.execPath)} --no-warnings ${quote(entry)} watch\nRestart=always\nRestartSec=15\n[Install]\nWantedBy=default.target\n`);
+    writeFileSync(join(unitDir, 'tokenrank-sync.service'), `[Unit]\nDescription=TokenRank read-only sync\n[Service]\nExecStart=${quote(stableNode())} --no-warnings ${quote(entry)} watch\nRestart=always\nRestartSec=15\n[Install]\nWantedBy=default.target\n`);
     runner('systemctl', ['--user', 'daemon-reload']); runner('systemctl', ['--user', 'enable', '--now', 'tokenrank-sync.service']);
     runner('systemctl', ['--user', 'restart', 'tokenrank-sync.service']);
   }

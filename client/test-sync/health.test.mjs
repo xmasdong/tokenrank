@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,symlinkSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createServer} from 'node:http';
@@ -9,7 +9,7 @@ import {EventEmitter} from 'node:events';
 import {writeConfig,readConfig} from '../sync/config.js';
 import {sendHeartbeat,notifyStopped,readHealth,CLIENT_VERSION} from '../sync/health.js';
 import {startWatch,startCheck} from '../sync/watch.js';
-import {installAgent,windowsScript,plist} from '../sync/agent.js';
+import {installAgent,windowsScript,plist,stableNode,repairNodePaths} from '../sync/agent.js';
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(test) { const end=Date.now()+3000;while(!test()){if(Date.now()>end)throw new Error('condition timed out');await sleep(5);} }
@@ -144,4 +144,34 @@ test('系统托管同步器：重启设置仅属于本项目，Windows 保留子
   installAgent({platform:'linux',home,dir:f.dir,runner(){},log(){}});
   const unit=readFileSync(join(home,'.config/systemd/user/tokenrank-sync.service'),'utf8');
   assert.match(unit,/Restart=always/);assert.match(unit,/RestartSec=15/);
+});
+
+test('子进程已退出时发送失败不再让同步器崩溃',async()=>{
+  const child=new EventEmitter();
+  child.kill=()=>{};
+  child.send=(_msg,callback)=>{const err=Object.assign(new Error('write EPIPE'),{code:'EPIPE'});
+    queueMicrotask(()=>{child.emit('error',err);child.emit('error',err);callback(err);child.emit('exit',1);});};
+  assert.deepEqual(await startCheck({spawn:()=>child}).done,{type:'failure',error_code:'PROCESS_EXIT'});
+});
+
+test('Homebrew 版本目录改用稳定链接；升级删掉旧 Node 后修复服务配置',t=>{
+  const root=mkdtempSync(join(tmpdir(),'tokenrank-node-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const cellar=join(root,'Cellar/node/26.13.1/bin');mkdirSync(cellar,{recursive:true});writeFileSync(join(cellar,'node'),'');
+  mkdirSync(join(root,'opt'),{recursive:true});symlinkSync(join(root,'Cellar/node/26.13.1'),join(root,'opt/node'));
+  const node=join(cellar,'node'),stable=join(root,'opt/node/bin/node');
+  assert.equal(stableNode(node),stable);
+  assert.equal(stableNode('/usr/local/bin/node'),'/usr/local/bin/node');
+  assert.equal(stableNode(join(root,'Cellar/node@22/22.13.0/bin/node')),join(root,'Cellar/node@22/22.13.0/bin/node'));
+  const home=join(root,'home'),agents=join(home,'Library/LaunchAgents');mkdirSync(agents,{recursive:true});
+  const gone=join(root,'Cellar/node/26.0.0/bin/node'),entry='/opt/homebrew/lib/node_modules/token-watcher/bin/tokenwatcher.js';
+  const service=label=>`<plist><dict><key>Label</key><string>${label}</string><key>ProgramArguments</key><array><string>${gone}</string><string>${entry}</string><string>serve</string></array></dict></plist>`;
+  writeFileSync(join(agents,'com.tokenwatcher.server.plist'),service('com.tokenwatcher.server'));
+  writeFileSync(join(agents,'com.tokenrank.sync.plist'),service('com.tokenrank.sync').replace(gone,node));
+  const calls=[],logs=[];
+  assert.deepEqual(repairNodePaths({home,node:stable,runner:(cmd,args)=>calls.push([cmd,...args]),log:m=>logs.push(m)}),['com.tokenwatcher.server']);
+  const fixed=readFileSync(join(agents,'com.tokenwatcher.server.plist'),'utf8');
+  assert.ok(fixed.includes(`<string>${stable}</string><string>${entry}</string><string>serve</string>`));assert.ok(!fixed.includes(gone));
+  assert.equal(readFileSync(join(agents,'com.tokenrank.sync.plist'),'utf8'),service('com.tokenrank.sync').replace(gone,node));
+  assert.deepEqual(calls.map(c=>c.slice(0,2)),[['launchctl','bootout'],['launchctl','bootstrap']]);assert.match(logs[0],/Homebrew/);
+  assert.deepEqual(repairNodePaths({home,node:stable,runner:()=>assert.fail('nothing left to repair'),log(){}}),[]);
 });

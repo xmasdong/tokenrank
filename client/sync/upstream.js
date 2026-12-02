@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { readConfig, writeConfig, SYNC_DIR, rejectSharedDirectory } from './config.js';
 import { readDays } from './source.js';
 import { ensureZstd, zstdBin } from './zstd-check.js';
+import { stableNode, repairNodePaths } from './agent.js';
 
 // Install/update floor includes upstream's stalled-collector watchdog.
 export const UPSTREAM_VERSION = '1.8.3';
@@ -174,7 +175,10 @@ function collectorScript(found, dir) {
 }
 
 /** Only a collector installed by this bootstrap gets a new background service. Existing installs are left alone. */
-export function startPreparedUpstream({ home = homedir(), platform = process.platform, dir = SYNC_DIR, runner = run, log = console.log } = {}) {
+export function startPreparedUpstream({ home = homedir(), platform = process.platform, dir = SYNC_DIR, runner = run, log = console.log,
+  repair = repairNodePaths } = {}) {
+  // An existing collector is otherwise left alone, but one launchd can no longer start is not collecting anything.
+  if (platform === 'darwin') repair({ home, runner, log });
   const prefix = upstreamPrefix(home, platform), state = readJSON(join(prefix, 'tokenrank-bootstrap.json'));
   const found = inspectUpstream(readConfig(dir).upstream_entry);
   if (!found) throw new Error('尚未准备好原版 token-watcher，请先运行 prepare-upstream');
@@ -259,7 +263,7 @@ export function startPreparedUpstream({ home = homedir(), platform = process.pla
     const file = join(folder, unit);
     mkdirSync(folder, { recursive: true });
     const quote = s => '"' + s.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('%', '%%') + '"';
-    const unitText = `[Unit]\nDescription=Original Token Watcher for TokenRank\n[Service]\nExecStart=${quote(process.execPath)} --no-warnings ${quote(found.entry)} serve --no-open\nRestart=on-failure\n[Install]\nWantedBy=default.target\n`;
+    const unitText = `[Unit]\nDescription=Original Token Watcher for TokenRank\n[Service]\nExecStart=${quote(stableNode())} --no-warnings ${quote(found.entry)} serve --no-open\nRestart=on-failure\n[Install]\nWantedBy=default.target\n`;
     if (existsSync(file) && readFileSync(file, 'utf8') !== unitText) throw new Error('已有同名采集服务，未覆盖，请检查原版服务状态');
     if (!existsSync(file)) writeFileSync(file, unitText);
     runner('systemctl', ['--user', 'daemon-reload']); runner('systemctl', ['--user', 'enable', '--now', unit]);

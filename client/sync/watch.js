@@ -22,11 +22,12 @@ export function startCheck({ dir=SYNC_DIR, timeoutMs=CHECK_TIMEOUT_MS, spawn=for
         if(message?.type==='progress')onProgress(message);
         else if(['result','failure'].includes(message?.type))reply=message;
       });
-      child.once('error',()=>finish({type:'failure',error_code:'PROCESS_EXIT'}));
+      // Every error, not just the first: a send to a child that already exited raises EPIPE after a spawn error.
+      child.on('error',()=>finish({type:'failure',error_code:'PROCESS_EXIT'}));
       child.once('exit',()=>finish(cancelled?{type:'result',result:{skipped:'cancelled'}}:
         timedOut?{type:'failure',error_code:'CHECK_TIMEOUT'}:reply||{type:'failure',error_code:'PROCESS_EXIT'}));
       timer=setTimeout(()=>{timedOut=true;stop();},timeoutMs);
-      child.send({dir});
+      child.send({dir},err=>{if(err)finish({type:'failure',error_code:'PROCESS_EXIT'});});
     } catch { finish({type:'failure',error_code:'PROCESS_EXIT'}); }
   });
   return {done,cancel(){cancelled=true;stop();}};
