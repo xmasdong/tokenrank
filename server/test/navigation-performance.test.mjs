@@ -45,3 +45,14 @@ test('主要接口只等两轮 D1 往返（群视图因须先核对成员为三�
   const fast=await plain.req(path);assert.equal(slow.status,200,path);assert.deepEqual(slow.data,fast.data,path);
  }
 });
+
+test('迁移只读：读照常、写返回可重试的 503 且不落库、定时提醒不跑',async t=>{
+ const f=requestFixture(t,worker);f.env.READ_ONLY='1';
+ assert.equal((await f.req('/api/my/overview')).status,200);
+ const before=f.db.prepare('SELECT COUNT(*) n FROM user_subscriptions').get().n;
+ const r=await worker.fetch(new Request('https://rank.test/api/subscriptions',{method:'POST',headers:{authorization:'Bearer session-1','content-type':'application/json'},body:'{}'}),f.env);
+ assert.equal(r.status,503);assert.equal(r.headers.get('retry-after'),'120');assert.equal((await r.json()).code,'READ_ONLY');
+ assert.equal(f.db.prepare('SELECT COUNT(*) n FROM user_subscriptions').get().n,before);
+ let ran=false;await worker.scheduled({},f.env,{waitUntil:()=>{ran=true;}});assert.equal(ran,false);
+ delete f.env.READ_ONLY;await worker.scheduled({},f.env,{waitUntil:p=>{ran=true;p.catch(()=>{});}});assert.equal(ran,true);
+});

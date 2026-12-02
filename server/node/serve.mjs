@@ -13,7 +13,7 @@ const PUBLIC = join(ROOT, 'public');
 const PORT = Number(process.env.PORT || 8787);
 const DB_PATH = process.env.DB_PATH || join(ROOT, 'data/tokenrank.db');
 const CRON_MS = 5 * 60_000; // wrangler.toml: crons = ["*/5 * * * *"]
-const VARS = ['WX_APPID', 'WX_APPSECRET', 'WX_REMINDERS_ENABLED', 'WX_REMINDER_TEMPLATES', 'WX_CODE_ENV_VERSION',
+const VARS = ['READ_ONLY', 'WX_APPID', 'WX_APPSECRET', 'WX_REMINDERS_ENABLED', 'WX_REMINDER_TEMPLATES', 'WX_CODE_ENV_VERSION',
   'PUBLIC_BASE_URL', 'INSIGHTS_AUDIENCE_ACCESS', 'ALLOW_DEV_LOGIN'];
 
 // caches.default: the Worker caches exchange rates through it. In-process, honouring max-age.

@@ -66,9 +66,14 @@ const CORS = {
 };
 
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(runReminders(env)); },
+  // READ_ONLY=1 while moving the data to another host: reads keep working, writes get a retryable 503 (sync
+  // clients retry on their next cycle) and the cron stays off, so only one copy of the data changes or reminds.
+  async scheduled(event, env, ctx) { if (env.READ_ONLY !== '1') ctx.waitUntil(runReminders(env)); },
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    if (env.READ_ONLY === '1' && !['GET', 'HEAD'].includes(request.method))
+      return new Response(JSON.stringify({ error: '服务正在迁移，请稍后重试', code: 'READ_ONLY' }),
+        { status: 503, headers: { ...CORS, 'content-type': 'application/json', 'retry-after': '120' } });
     const started = performance.now();
     const timed = response => {
       const headers = new Headers(response.headers);
