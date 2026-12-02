@@ -1,6 +1,6 @@
 # TokenRank 独立同步器
 
-v0.2.25 为独立只读适配器，接入原版 [luwill/token-watcher](https://github.com/luwill/token-watcher)。Node.js 22.13+，无第三方运行依赖。
+v0.2.26 为独立只读适配器，接入原版 [luwill/token-watcher](https://github.com/luwill/token-watcher)。Node.js 22.13+，无第三方运行依赖。
 
 更换服务器、接入码或统计库后，会重新全量上传本机保留的历史用量，包含注销后重新接入的情况。上传中断可分批续传；重复执行同一账号的接入命令不会重传未变化的日期。
 
@@ -177,3 +177,7 @@ macOS 上用 Homebrew 安装的 Node 升级后，旧版本目录（如 `/opt/hom
 ## 旧版 Hermes 不再卡住重算（0.2.25）
 
 原版 token-watcher 1.9.7 起采集 Hermes，读取 `sessions.cwd` 和 `session_model_usage`；旧版 Hermes 的数据库没有这两项，原版每次扫描都有 1 个文件失败，更新重算因此一直停下、自动回传保持暂停。旧库里本来就没有可统计的用量，1.9.7 之前的原版也不统计 Hermes，所以重算现在只对这一种失败（`no such column: cwd` 或 `no such table: session_model_usage`）跳过 Hermes 并提示，其他工具照常重算。其他任何扫描失败仍会停下，不替换数据。上游修复后此处不再触发。
+
+## macOS 服务重启可靠性（0.2.26）
+
+更新时先卸载后台服务（`launchctl bootout`），重算后再载入。卸载是异步完成的，紧接着载入会报 `5: Input/output error` 或 `Bad request`，服务没有载入，更新最后报「采集后台尚未启动成功」，原版采集和本同步器都停着。现在载入失败时每秒重试，最多 10 秒，已载入则直接启动，最后用 `launchctl kickstart` 确保服务真正运行。

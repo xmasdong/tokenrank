@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { readConfig, writeConfig, SYNC_DIR, rejectSharedDirectory } from './config.js';
 import { readDays } from './source.js';
 import { ensureZstd, zstdBin } from './zstd-check.js';
-import { stableNode, repairNodePaths } from './agent.js';
+import { stableNode, repairNodePaths, launchdStart } from './agent.js';
 
 // Install/update floor includes upstream's stalled-collector watchdog.
 export const UPSTREAM_VERSION = '1.8.3';
@@ -201,7 +201,7 @@ export function startPreparedUpstream({ home = homedir(), platform = process.pla
           return { reused: true };
         }
       }
-      if (service) runner('launchctl', ['bootstrap', `gui/${process.getuid()}`, service]);
+      if (service) launchdStart(runner, service);
       else runner(process.execPath, ['--no-warnings', found.entry, 'install-agent'], { stdio: 'inherit' });
       writeConfig({ ...readConfig(dir), legacy_collector_retired: false }, dir);
       log('旧版 TokenRank 采集服务已由现有原版接管；原版程序与统计库未覆盖。');
@@ -244,7 +244,7 @@ export function startPreparedUpstream({ home = homedir(), platform = process.pla
         log('原版采集服务已在运行，复用现有配置。'); return { reused: true };
       }
     }
-    if (ownService) runner('launchctl', ['bootstrap', `gui/${process.getuid()}`, ownService]);
+    if (ownService) launchdStart(runner, ownService);
     else runner(process.execPath, ['--no-warnings', found.entry, 'install-agent'], { stdio: 'inherit' });
   } else if (platform === 'win32') {
     // Upstream 1.8.0 only provides launchd; wrap the unmodified serve command on Windows.

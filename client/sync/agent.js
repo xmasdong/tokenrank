@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync, existsSync, rmSync, readFileSync, copyFileSync, realpathSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, basename } from 'node:path';
 import { homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { SYNC_DIR, readConfig, writeConfig } from './config.js';
@@ -9,6 +9,22 @@ export const entry = resolve(import.meta.dirname, '../bin/tokenrank.js');
 const xml = text => String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
 const ps = text => "'" + String(text).replaceAll("'", "''") + "'";
 const run = (cmd, args) => execFileSync(cmd, args, { stdio: 'pipe' });
+/** Load a launchd job and make sure it runs. A bootout finishes asynchronously: a bootstrap right after it fails
+ * with "5: Input/output error" and leaves the job unloaded (seen on a real Mac), so retry for a few seconds. */
+const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+export function launchdStart(runner, file, { attempts = 10, wait = pause } = {}) {
+  const domain = `gui/${process.getuid()}`, target = `${domain}/${basename(file, '.plist')}`;
+  for (let attempt = 1; ; attempt++) {
+    try { runner('launchctl', ['bootstrap', domain, file]); break; }
+    catch (err) {
+      try { runner('launchctl', ['print', target]); break; } catch {} // Already loaded: just start it.
+      if (attempt >= attempts) throw err;
+      wait(1000);
+    }
+  }
+  runner('launchctl', ['kickstart', target]);
+}
+
 /** Homebrew deletes a formula's versioned Cellar folder on upgrade, so a service naming
  * .../Cellar/node/26.0.0/bin/node stops starting. Name the formula's stable opt/ link instead. */
 export function stableNode(execPath = process.execPath) {
@@ -32,7 +48,7 @@ export function repairNodePaths({ home = homedir(), node = stableNode(), runner 
     if (!old || !/\/node$/.test(old) || existsSync(old) || !existsSync(node)) continue;
     writeFileSync(file, text.replace(first[0], first[0].replace(`<string>${first[1]}</string>`, `<string>${xml(node)}</string>`)));
     try { runner('launchctl', ['bootout', `gui/${process.getuid()}/${label}`]); } catch {}
-    runner('launchctl', ['bootstrap', `gui/${process.getuid()}`, file]);
+    launchdStart(runner, file);
     log(`${label} 指向的 Node 已不存在（${old}，多半是 Homebrew 升级后删除），已改为 ${node} 并重新启动。`);
     repaired.push(label);
   }
@@ -65,7 +81,7 @@ export function installAgent({ dryRun = false, platform = process.platform, home
     mkdirSync(join(home, 'Library', 'LaunchAgents'), { recursive: true });
     writeFileSync(macPath, plist({ dir }));
     try { runner('launchctl', ['bootout', `gui/${process.getuid()}/${LABEL}`]); } catch {}
-    runner('launchctl', ['bootstrap', `gui/${process.getuid()}`, macPath]);
+    launchdStart(runner, macPath);
   } else if (platform === 'win32') {
     writeFileSync(vbs, windowsScript());
     // AtLogOn starts a persistent read-only sync loop; only our dedicated task is touched.

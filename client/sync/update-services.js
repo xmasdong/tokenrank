@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, isAbsolute } from 'node:path';
 import { inspectUpstream, upstreamPrefix } from './upstream.js';
+import { launchdStart } from './agent.js';
 
 const ps = value => "'" + String(value).replaceAll("'", "''") + "'";
 const real = path => { try { return realpathSync(path); } catch { return path; } };
@@ -66,7 +67,7 @@ export function updateServices({ home, dir, platform, found, runner, log = () =>
       }
       const service = { name: label,
         stop() { if (loaded()) runner('launchctl', ['bootout', target]); },
-        start() { if (!loaded()) runner('launchctl', ['bootstrap', `gui/${process.getuid()}`, file]); },
+        start() { launchdStart(runner, file); },
         check() { const status = String(runner('launchctl', ['print', target])); return /\bpid = \d+/.test(status); },
       };
       if (isSync) sync.push(service);

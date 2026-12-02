@@ -9,7 +9,7 @@ import {EventEmitter} from 'node:events';
 import {writeConfig,readConfig} from '../sync/config.js';
 import {sendHeartbeat,notifyStopped,readHealth,CLIENT_VERSION} from '../sync/health.js';
 import {startWatch,startCheck} from '../sync/watch.js';
-import {installAgent,windowsScript,plist,stableNode,repairNodePaths} from '../sync/agent.js';
+import {installAgent,windowsScript,plist,stableNode,repairNodePaths,launchdStart} from '../sync/agent.js';
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(test) { const end=Date.now()+3000;while(!test()){if(Date.now()>end)throw new Error('condition timed out');await sleep(5);} }
@@ -172,6 +172,20 @@ test('Homebrew 版本目录改用稳定链接；升级删掉旧 Node 后修复�
   const fixed=readFileSync(join(agents,'com.tokenwatcher.server.plist'),'utf8');
   assert.ok(fixed.includes(`<string>${stable}</string><string>${entry}</string><string>serve</string>`));assert.ok(!fixed.includes(gone));
   assert.equal(readFileSync(join(agents,'com.tokenrank.sync.plist'),'utf8'),service('com.tokenrank.sync').replace(gone,node));
-  assert.deepEqual(calls.map(c=>c.slice(0,2)),[['launchctl','bootout'],['launchctl','bootstrap']]);assert.match(logs[0],/Homebrew/);
+  assert.deepEqual(calls.map(c=>c.slice(0,2)),[['launchctl','bootout'],['launchctl','bootstrap'],['launchctl','kickstart']]);assert.match(logs[0],/Homebrew/);
   assert.deepEqual(repairNodePaths({home,node:stable,runner:()=>assert.fail('nothing left to repair'),log(){}}),[]);
+});
+
+test('launchd 刚卸载时重新载入会失败：重试到成功再启动；已载入直接启动；一直失败如实报错',()=>{
+  const uid=process.getuid(),file='/x/Library/LaunchAgents/com.tokenrank.sync.plist';
+  let calls=[],fails=2;
+  const flaky=(cmd,args)=>{calls.push(args[0]);if(args[0]==='bootstrap'&&fails-->0)throw new Error('Bootstrap failed: 5: Input/output error');
+    if(args[0]==='print')throw new Error('Could not find service');return '';};
+  launchdStart(flaky,file,{wait:()=>{}});
+  assert.deepEqual(calls,['bootstrap','print','bootstrap','print','bootstrap','kickstart']);
+  calls=[];launchdStart((cmd,args)=>{calls.push(args[0]);if(args[0]==='bootstrap')throw new Error('Bad request.');return '';},file,{wait:()=>{}});
+  assert.deepEqual(calls,['bootstrap','print','kickstart']);
+  assert.throws(()=>launchdStart((cmd,args)=>{throw new Error(args[0]==='bootstrap'?'Bootstrap failed: 5':'Could not find service');},file,{attempts:3,wait:()=>{}}),/Bootstrap failed/);
+  const ok=[];launchdStart((cmd,args)=>{ok.push(args.join(' '));return '';},file);
+  assert.deepEqual(ok,[`bootstrap gui/${uid} ${file}`,`kickstart gui/${uid}/com.tokenrank.sync`]);
 });
