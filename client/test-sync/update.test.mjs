@@ -9,7 +9,7 @@ import { updateAndResync, resolveUpdate, FIXED_SOURCE, backupSource } from '../s
 import { readConfig, writeConfig } from '../sync/config.js';
 import { acquireLock } from '../sync/lock.js';
 import { sync } from '../sync/report.js';
-import { describeScanErrors } from '../sync/scan-errors.js';
+import { describeScanErrors, withoutOldHermes } from '../sync/scan-errors.js';
 import { ensureZstd, WINDOWS_ZSTD } from '../sync/zstd-check.js';
 import { createHash } from 'node:crypto';
 import { updateServices } from '../sync/update-services.js';
@@ -87,7 +87,7 @@ test('explicit update backs up old totals, upgrades and restarts, uploads reduce
   assert.equal(f.bodies[0].full, true); assert.equal(f.bodies[0].complete, true);
   assert.equal(f.bodies[0].days[0].tokens, 100); assert.equal(f.bodies[0].device_id, 'same-device');
   const c = readConfig(f.dir); assert.equal(c.token, 'a'.repeat(32)); assert.equal(c.last_update.status, 'complete');
-  assert.equal(JSON.parse(readFileSync(join(f.dir,'app/package.json'))).version,'0.2.24');
+  assert.equal(JSON.parse(readFileSync(join(f.dir,'app/package.json'))).version,'0.2.25');
   assert.equal(readFileSync(join(c.last_update.adapter_backup,'bin/tokenrank.js'),'utf8'),'// previous sync');
   const backup = new DatabaseSync(c.last_update.backup, { readOnly: true });
   assert.equal(backup.prepare('SELECT SUM(total_tokens) t FROM events').get().t, 200); backup.close();
@@ -452,6 +452,20 @@ test('rescan helper treats upstream swallowed parse errors as failure, without l
   writeFileSync(join(root, 'src/scanner.js'), 'export class Scanner {stats={dsh:{parse_errors:1,last_error:"2026-10-28T01:02:03.000Z ENOENT /Users/me/private-session-path.jsonl"}};async scanAll(){return {files:1}}}');
   const result = spawnSync(process.execPath, ['--no-warnings', new URL('../sync/rescan-worker.js', import.meta.url).pathname, root, f.dbPath], { encoding: 'utf8' });
   assert.equal(result.status, 1); assert.match(result.stderr, /1 个文件扫描失败/); assert.doesNotMatch(result.stderr, /private-session-path/);
+});
+
+test('only the old-Hermes schema failure is skipped; any other failure still stops the rebuild', () => {
+  for (const last_error of ['2026-12-02T01:02:03.000Z no such column: cwd', 'no such table: session_model_usage']) {
+    const { stats, note } = withoutOldHermes({ hermes: { parse_errors: 1, last_error }, codex: { parse_errors: 0 } });
+    assert.equal(describeScanErrors(stats), null); assert.match(note, /Hermes/);
+  }
+  const both = withoutOldHermes({ hermes: { parse_errors: 1, last_error: 'no such column: cwd' }, dsh: { parse_errors: 2, last_error: 'zstd' } });
+  assert.equal(describeScanErrors(both.stats).text, '原版有 2 个文件扫描失败（dsh 2 个：zstd）');
+  for (const stats of [{ hermes: { parse_errors: 1, last_error: 'database is locked' } }, { hermes: { parse_errors: 1, last_error: 'no such column: model' } },
+    { codex: { parse_errors: 1, last_error: 'no such column: cwd' } }]) {
+    const out = withoutOldHermes(stats);
+    assert.equal(out.note, null); assert.equal(describeScanErrors(out.stats).total, 1);
+  }
 });
 
 test('scan failures name the tool and reason but never a path', () => {

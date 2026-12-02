@@ -1,6 +1,6 @@
 # TokenRank 独立同步器
 
-v0.2.24 为独立只读适配器，接入原版 [luwill/token-watcher](https://github.com/luwill/token-watcher)。Node.js 22.13+，无第三方运行依赖。
+v0.2.25 为独立只读适配器，接入原版 [luwill/token-watcher](https://github.com/luwill/token-watcher)。Node.js 22.13+，无第三方运行依赖。
 
 更换服务器、接入码或统计库后，会重新全量上传本机保留的历史用量，包含注销后重新接入的情况。上传中断可分批续传；重复执行同一账号的接入命令不会重传未变化的日期。
 
@@ -173,3 +173,7 @@ macOS 上用 Homebrew 安装的 Node 升级后，旧版本目录（如 `/opt/hom
 - 新写入的同步服务改用 Homebrew 不随版本变化的链接（如 `/opt/homebrew/opt/node/bin/node`）。
 - 接入和更新时，若原版采集服务（`com.tokenwatcher.server`）或本同步服务指向的 Node 已不存在，只把这一项改为当前 Node 并重新启动，入口和参数保持不变。
 - 检查子进程提前退出时，向它发送消息会报 `EPIPE`；以前只处理第一次错误，这一次没有接住，整个同步器随之退出。现在所有错误都记为本轮检查失败，下一轮照常重试。
+
+## 旧版 Hermes 不再卡住重算（0.2.25）
+
+原版 token-watcher 1.9.7 起采集 Hermes，读取 `sessions.cwd` 和 `session_model_usage`；旧版 Hermes 的数据库没有这两项，原版每次扫描都有 1 个文件失败，更新重算因此一直停下、自动回传保持暂停。旧库里本来就没有可统计的用量，1.9.7 之前的原版也不统计 Hermes，所以重算现在只对这一种失败（`no such column: cwd` 或 `no such table: session_model_usage`）跳过 Hermes 并提示，其他工具照常重算。其他任何扫描失败仍会停下，不替换数据。上游修复后此处不再触发。
