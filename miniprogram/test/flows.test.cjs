@@ -41,7 +41,8 @@ function page(name, overrides = {}, wxOverrides = {}) {
     ...wxOverrides,
   };
   const flowModule = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(root, 'utils/flow.js'), 'utf8'), { module: flowModule, require: () => api, wx });
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'utils/flow.js'), 'utf8'), { module: flowModule,
+    require: id => id === './sync-stall' ? require(path.join(root, 'utils/sync-stall.js')) : api, wx });
   vm.runInNewContext(fs.readFileSync(path.join(root, `pages/${name}/${name}.js`), 'utf8'), {
     require: id => id.endsWith('/flow') ? flowModule.exports : id.endsWith('/api') ? api
       : id.endsWith('/share-avatar') ? { loadAvatarImage: async () => null }
@@ -1292,6 +1293,34 @@ test('群榜选择排行榜会生成新封面并保留真实群入口，原版�
   exports[2].options.success({ tempFilePath: 'legacy.png' }); await flush();
   exports[3].options.success({ tempFilePath: 'legacy-cover.png' }); await legacy;
   assert.equal(p.data.posterPath, 'legacy.png'); assert.equal(p.data.shareCardPath, 'legacy-cover.png');
+});
+
+test('旧版电脑一天没联系或本机统计停了三天，说明多半已停止并给出修复方法；最新版只按休眠处理', async () => {
+  const now = Date.now(), day = 86400000, bj = t => new Date(t + 8 * 3600000).toISOString().slice(0, 10);
+  const base = { supported: true, state: 'online', result: 'idle', update_available: true, platform: 'darwin', last_seen_at: now - 2 * day - 60000, last_check_at: now, source_day: bj(now) };
+  let state = { token: 't', last_report_at: now - 2 * day, sync_health: base };
+  const { p } = page('connect', { getConnect: async () => state }); p.onLoad({}); await p.onShow();
+  assert.equal(p.data.connState, 'stale'); assert.match(p.data.connHint, /2 天没收到这台 Mac/); assert.match(p.data.connHint, /Homebrew/); assert.match(p.data.connHint, /使用说明/);
+  state.sync_health = { ...base, platform: 'win32' }; await p.load(); assert.doesNotMatch(p.data.connHint, /Homebrew/); assert.match(p.data.connHint, /PowerShell/);
+  state.sync_health = { ...base, update_available: false }; await p.load(); assert.match(p.data.connHint, /休眠、断网/);
+  state.sync_health = { ...base, last_seen_at: now, source_day: bj(now - 5 * day) }; await p.load();
+  assert.equal(p.data.connState, 'live'); assert.match(p.data.connHint, /本机统计停在 \d+ 月 \d+ 日/);
+  state.sync_health = { ...base, last_seen_at: now, source_day: bj(now - 2 * day) }; await p.load(); assert.match(p.data.connHint, /有新版本/);
+});
+
+test('停止同步的旧版电脑弹窗点明原因，复制的仍是更新命令', async () => {
+  const prompt = require(path.join(root, 'utils/update-prompt.js'));
+  const queue = require(path.join(root, 'utils/modal-queue.js'));
+  const now = Date.now();
+  const user = { user_id: 1, nickname: '测试', avatar_url: 'https://rank.test/avatar.png', last_report_at: 10,
+    sync_health: { supported: true, state: 'online', update_available: true, client_version: '0.2.20', latest_client: '0.2.26', platform: 'darwin', last_seen_at: now - 3 * 86400000 } };
+  const modals = [], copied = [];
+  const { p } = page('index', { ensureLogin: async () => user, myRankings: async () => ({ groups: [] }) },
+    { showModal: o => modals.push(o), setClipboardData: o => { copied.push(o.data); o.success && o.success(); } });
+  queue._reset(); prompt._reset(); prompt.arm(); await p.load();
+  assert.equal(modals[0].title, '电脑端已停止同步'); assert.match(modals[0].content, /3 天/); assert.match(modals[0].content, /Homebrew/);
+  modals[0].success({ confirm: true }); modals[0].complete({}); assert.deepEqual(copied, [prompt.COMMANDS.mac]);
+  queue._reset(); prompt._reset();
 });
 
 test('电脑端同步程序版本低于服务端发布版本时自动提示，复制对应系统的更新命令，同一版本一天只提示一次', async () => {

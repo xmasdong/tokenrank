@@ -1,4 +1,5 @@
 const api = require('./api');
+const syncStall = require('./sync-stall');
 
 const PERIODS = [
   { key: 'day', label: '今日' },
@@ -27,12 +28,14 @@ function connection(user, now = Date.now()) {
     stopped:'需要恢复时，在电脑重新运行本页接入命令。',
     unreachable:'已超过 15 分钟未收到心跳。电脑可能休眠、断网或同步程序未运行。',
     unknown:last?'当前客户端未上报运行状态。重新运行本页接入命令即可升级。':'运行接入命令后，这里会显示电脑运行状态。' };
+  const stalled = supported ? syncStall.stall(health, now) : null;
   const connState = state==='unknown' ? last?'unknown':'pending' : {online:'live',checking:'live',unreachable:'stale',error:'error',stopped:'stopped'}[state];
   return {
     connState,
     hasReported: !!last,
     connText: labels[state] || (last?'运行状态未知 · 上次上传 '+api.fmtRelTime(last):'等待电脑接入'),
-    connHint: state==='online' && health?.update_available
+    connHint: stalled ? syncStall.advice(health, stalled, '在「使用说明」复制更新命令，')
+      : state==='online' && health?.update_available
       ? '电脑端同步程序有新版本，可在「使用说明」复制更新命令运行一次。' : hints[state],
     syncTimes: [
       { label:'最近联系', value:health?.last_seen_at ? api.fmtRelTime(health.last_seen_at) : '尚无心跳' },

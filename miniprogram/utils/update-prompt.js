@@ -2,6 +2,7 @@
 // outdated (sync_health.update_available), so a new client release needs no mini-program change.
 // Armed on every App.onShow; shown at most once a day per release until the computer updates.
 const modalQueue = require('./modal-queue');
+const syncStall = require('./sync-stall');
 const KEY = 'update_prompt_seen_v1';
 const COMMANDS = {
   mac: 'curl -fsSL https://tokenrank.xmasdong.cn/update.sh | sh',
@@ -22,10 +23,11 @@ function maybePrompt(wx, user, now = Date.now()) {
   if (wx.getStorageSync(KEY) === seen) return false;
   wx.setStorageSync(KEY, seen);
   showing = true;
-  const win = health.platform === 'win32';
+  const win = health.platform === 'win32', stalled = syncStall.stall(health, now);
   modalQueue.show(wx, {
-    title: '电脑端有新版本',
-    content: `你的电脑在用 ${health.client_version}，最新是 ${health.latest_client}。复制更新命令，在电脑${win ? ' PowerShell ' : '终端'}里运行一次就好，会顺带重算本机用量。`,
+    title: stalled ? (stalled.kind === 'silent' ? '电脑端已停止同步' : '电脑端统计没有更新') : '电脑端有新版本',
+    content: stalled ? syncStall.advice(health, stalled, '复制命令')
+      : `你的电脑在用 ${health.client_version}，最新是 ${health.latest_client}。复制更新命令，在电脑${win ? ' PowerShell ' : '终端'}里运行一次就好，会顺带重算本机用量。`,
     confirmText: '复制命令',
     cancelText: '稍后',
     success: res => {
