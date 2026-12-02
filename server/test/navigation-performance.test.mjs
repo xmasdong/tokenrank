@@ -29,3 +29,19 @@ test('接口响应提供服务端耗时，认证失败仍保留原状态及错�
   assert.equal(r.status,path==='/healthz'?200:path==='/not-found'?404:401);
  }
 });
+
+// D1's primary is in ENAM while mini program requests reach Cloudflare in Europe, so every query that waits on
+// another is a transatlantic round trip. Session lookup plus one parallel round; group views also check membership.
+test('主要接口只等两轮 D1 往返（群视图因须先核对成员为三轮），响应不变',async t=>{
+ const {withLatency}=await import('./helpers/latency.mjs');
+ const f=requestFixture(t,worker),plain=requestFixture(t,worker);
+ const limits={'/api/me':2,'/api/my/rankings?period=day':2,'/api/my/groups-overview':2,'/api/my/usage?period=week':2,'/api/my/overview':2,
+  '/api/leaderboard?scope=public&period=day':2,'/api/leaderboard?scope=group&id=g1&period=day':3,'/api/groups/g1/page':3,'/api/my/achievements':2};
+ for(const path of Object.keys(limits))await f.req(path); // Warm up: first calls pay one-off module costs.
+ withLatency(f.env,80);
+ for(const [path,hops] of Object.entries(limits)){
+  const started=performance.now(),slow=await f.req(path),rounds=Math.round((performance.now()-started)/80);
+  assert.ok(rounds<=hops,`${path}: ${rounds} 轮 > ${hops}`);
+  const fast=await plain.req(path);assert.equal(slow.status,200,path);assert.deepEqual(slow.data,fast.data,path);
+ }
+});

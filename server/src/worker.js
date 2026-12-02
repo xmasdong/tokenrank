@@ -112,11 +112,13 @@ async function route(request, env, url, path) {
 
   const subscriptionPath = path.match(/^\/api\/subscriptions(?:\/([a-f0-9]{32}))?$/);
   if (subscriptionPath) {
+    // Start the (usually cached) exchange-rate lookup now so it overlaps the session and D1 reads.
+    const ratesTask = method === 'GET' && !subscriptionPath[1] ? getRates() : null;
     const user = await sessionUser(request, env);
     if (!user) return withCors(jsonError(401, '请先登录'));
     if (user.disabled_at) return withCors(jsonError(403, '账号已停用'));
     const id = subscriptionPath[1];
-    if (!id && method === 'GET') return withCors(Response.json(await listSubscriptions(env, user.id, Date.now(), await getRates())));
+    if (!id && method === 'GET') return withCors(Response.json(await listSubscriptions(env, user.id, Date.now(), ratesTask)));
     if (id && method === 'DELETE') return withCors(await deleteSubscription(env, user.id, id));
     if (method !== 'POST') return withCors(jsonError(405, 'method not allowed'));
     const text = await request.text();
@@ -771,13 +773,15 @@ async function leaderboard(request, env, url, context = {}) {
   let group = null;
   if (scope === 'group') {
     if (!groupIdParam) return jsonError(400, 'scope=group 需要 id 参数');
+    // Membership comes back with the group itself: one D1 round trip instead of two.
     group = context.group || await env.DB.prepare(`SELECT id, name,
-      (SELECT COUNT(*) FROM rank_group_members WHERE group_id = ?1) AS members
-      FROM rank_groups WHERE id = ?1`).bind(groupIdParam).first();
+      (SELECT COUNT(*) FROM rank_group_members WHERE group_id = ?1) AS members,
+      EXISTS(SELECT 1 FROM rank_group_members WHERE group_id = ?1 AND user_id = ?2) AS joined
+      FROM rank_groups WHERE id = ?1`).bind(groupIdParam, session?.id ?? null).first();
     if (!group) return jsonError(404, '群不存在或已解散');
     const viewer = session;
     if (!viewer) return jsonError(401, '请先登录');
-    const member = context.group?.joined ? true : await env.DB.prepare('SELECT 1 AS joined FROM rank_group_members WHERE group_id=?1 AND user_id=?2').bind(group.id,viewer.id).first();
+    const member = !!group.joined;
     if (!member) return jsonError(403, '请从微信群卡片进入并确认加入后查看本群排名');
     if (!completeProfile(viewer)) return profileRequired();
   }
@@ -861,11 +865,6 @@ async function leaderboard(request, env, url, context = {}) {
 async function myUsage(request, env, url, sharedRange = null, actor = null) {
   const user = actor || await sessionUser(request, env);
   if (!user) return jsonError(401, '请先登录');
-  const initialized = await env.DB.prepare('SELECT 1 AS ready FROM usage_sync_state WHERE user_id=?1').bind(user.id).first();
-  if (!initialized) {
-    const legacy = await env.DB.prepare('SELECT 1 AS found FROM daily_stats WHERE user_id=?1 LIMIT 1').bind(user.id).first();
-    if (legacy) return jsonError(409, '请到管理电脑接入重新运行安装命令，以同步含缓存的总用量');
-  }
   const now = sharedRange ? Math.min(Date.now(), Date.parse(sharedRange.to + 'T23:59:59.999+08:00')) : Date.now();
   const range = sharedRange ? { period: sharedRange.period, from: sharedRange.from, to: sharedRange.to } : usageWindow(url.searchParams.get('period'), now);
   // 今日页也返回最近 7 天趋势，趋势范围不改变今日总量。
@@ -875,16 +874,25 @@ async function myUsage(request, env, url, sharedRange = null, actor = null) {
     WHERE user_id = ?1 AND day >= ?2 AND day <= ?3 ORDER BY day`).bind(user.id, readFrom, range.to).all();
   const activityTask = env.DB.prepare('SELECT day, tokens, requests, updated_at FROM ranked_usage WHERE user_id = ?1 AND day <= ?2 ORDER BY day')
     .bind(user.id, range.to).all();
-  const [rows, activityRows] = await Promise.all([rowsTask, activityTask]);
+  // My total is summed in SQL (as buildUsage sums it), so the standing query need not wait for the rows: D1 is
+  // across the Atlantic from where the Worker usually runs, and every sequential query costs a round trip.
+  const rankingTask = env.DB.prepare(`WITH mine AS (SELECT COALESCE(SUM(MAX(tokens,0)),0) AS total FROM ranked_usage
+      WHERE user_id = ?3 AND day >= ?1 AND day <= ?2)
+    SELECT COUNT(*) AS participants,
+    SUM(CASE WHEN total > (SELECT total FROM mine) OR (total = (SELECT total FROM mine) AND user_id < ?3) THEN 1 ELSE 0 END) AS ahead
+    FROM (SELECT user_id, SUM(tokens) AS total FROM public_usage WHERE day >= ?1 AND day <= ?2
+      GROUP BY user_id HAVING total > 0)`).bind(range.from, range.to, user.id).first();
+  const initializedTask = env.DB.prepare('SELECT 1 AS ready FROM usage_sync_state WHERE user_id=?1').bind(user.id).first();
+  const [initialized, rows, activityRows, ranking] = await Promise.all([initializedTask, rowsTask, activityTask, rankingTask]);
+  if (!initialized) {
+    const legacy = await env.DB.prepare('SELECT 1 AS found FROM daily_stats WHERE user_id=?1 LIMIT 1').bind(user.id).first();
+    if (legacy) return jsonError(409, '请到管理电脑接入重新运行安装命令，以同步含缓存的总用量');
+  }
   const activeRows = activityRows.results.filter(row => row.tokens > 0 || row.requests > 0);
   const history = { days:activeRows.length,tokens:activeRows.reduce((n,r)=>n+r.tokens,0),first_day:activeRows[0]?.day || null,
     updated_at:activeRows.reduce((n,r)=>Math.max(n,r.updated_at || 0),0) || null };
   const usage = buildUsage(rows.results, range.period, now, sharedRange);
   if (sharedRange) { usage.from = range.from; usage.to = range.to; }
-  const ranking = await env.DB.prepare(`SELECT COUNT(*) AS participants,
-    SUM(CASE WHEN total > ?3 OR (total = ?3 AND user_id < ?4) THEN 1 ELSE 0 END) AS ahead
-    FROM (SELECT user_id, SUM(tokens) AS total FROM public_usage WHERE day >= ?1 AND day <= ?2
-      GROUP BY user_id HAVING total > 0)`).bind(range.from, range.to, usage.summary.tokens, user.id).first();
   return Response.json({ ...usage, activity: buildActivity(activityRows.results, now),
     standing: { rank: usage.summary.tokens > 0 && !user.rank_hidden ? (ranking.ahead || 0) + 1 : null,
       participants: ranking.participants || 0, hidden: !!user.rank_hidden },

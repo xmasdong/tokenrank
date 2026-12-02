@@ -190,14 +190,21 @@ export function normalizeSubscription(body, today) {
 const round2 = x => Math.round(x * 100) / 100;
 const daysBetween = (from, to) => { const out = []; for (let d = from; d <= to; d = addDays(d, 1)) out.push(d); return out; };
 
+// `fx` may be a pending getRates(): the exchange-rate fetch then overlaps the D1 reads instead of preceding them.
 export async function listSubscriptions(env, userId, now = Date.now(), fx = FALLBACK_RATES) {
-  const today = beijingDay(now), month = beijingDaysAgo(29, now);
+  const today = beijingDay(now), month = beijingDaysAgo(29, now), yearAgo = beijingDaysAgo(365, now);
   const week = Array.from({ length: 7 }, (_, i) => beijingDaysAgo(6 - i, now));
-  const [rows, topupRows] = await Promise.all([
+  // The year of usage is read alongside the subscriptions and trimmed below, rather than after them: each
+  // sequential D1 query is a round trip across the Atlantic. One user has at most 366 rows here.
+  const [rows, topupRows, yearUsage, rates] = await Promise.all([
     env.DB.prepare(`SELECT id,name,plan,price_minor,currency,cycle,custom_days,start_day,status,ended_day,notes,api_key,updated_at
       FROM user_subscriptions WHERE user_id=?1 ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, created_at, id`).bind(userId).all(),
     env.DB.prepare('SELECT id,vendor,kind,amount_minor,currency,day,notes,created_at FROM user_topups WHERE user_id=?1').bind(userId).all(),
+    env.DB.prepare(`SELECT day,tokens,requests,cost_json,models_json,tools_json,tool_models_json FROM ranked_usage WHERE user_id=?1 AND day>=?2 AND day<=?3`)
+      .bind(userId, yearAgo, today).all(),
+    fx,
   ]);
+  fx = rates;
   const enriched = rows.results.map(row => {
     const f = subscriptionFigures(row, today);
     const periodStart = row.status === 'active' && f.paid_periods ? addDays(row.start_day, (f.paid_periods - 1) * f.cycle_days) : null;
@@ -208,9 +215,8 @@ export async function listSubscriptions(env, userId, now = Date.now(), fx = FALL
   // Usage is read back to the earliest open billing period or top-up the figures need (at most a year).
   const earliest = [month, ...active.map(i => i.period_start).filter(Boolean), ...topupRows.results.map(r => r.day)]
     .reduce((a, b) => (b < a ? b : a), month);
-  const from = earliest < beijingDaysAgo(365, now) ? beijingDaysAgo(365, now) : earliest;
-  const usage = await env.DB.prepare(`SELECT day,tokens,requests,cost_json,models_json,tools_json,tool_models_json FROM ranked_usage WHERE user_id=?1 AND day>=?2 AND day<=?3`)
-    .bind(userId, from, today).all();
+  const from = earliest < yearAgo ? yearAgo : earliest;
+  const usage = { results: yearUsage.results.filter(row => row.day >= from) };
   const values = new Map(dailyValues(usage.results, daysBetween(from, today)).map(v => [v.day, v]));
   const usdDailyOf = item => toUsd(item.price_minor / item.cycle_days, item.currency, fx);
 
