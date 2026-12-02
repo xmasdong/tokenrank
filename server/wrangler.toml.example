@@ -15,6 +15,11 @@ compatibility_date = "2026-09-01"
 # 方式 B：域名在国内服务器/CDN 上，用 nginx 反代到 workers.dev 地址，
 # 或 CDN 回源 —— 不需要动本文件，但多一跳延迟。
 
+# 小程序请求来自国内，经 CDN 回源后落在 Cloudflare 欧洲节点；D1 主库在北美东部（ENAM）。
+# 不开时每条 SQL 都跨大西洋往返一次；智能放置让 Worker 跑在 D1 附近，一个请求只跨一次。
+[placement]
+mode = "smart"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "tokenrank"
