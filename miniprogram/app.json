@@ -12,6 +12,7 @@
     "pages/compare/compare",
     "pages/analysis/analysis",
     "pages/calendar/calendar",
+    "pages/annual/annual",
     "pages/weekly/weekly",
     "pages/trends/trends",
     "pages/account/account",

@@ -5,6 +5,11 @@ const api = require('./utils/api');
 const achievementPrompt = require('./utils/achievement-prompt');
 function publicEntry(options, pages) {
   const page = pages[pages.length - 1], path = options.path || page?.route;
+  if (path === 'pages/annual/annual' || path === '/pages/annual/annual') {
+    // A new private entry must not inherit an old share ID from the page stack.
+    const id = options.path || options.query ? options.query?.id : page?.options?.id;
+    return typeof id === 'string' && /^[a-f0-9]{24}$/.test(id);
+  }
   return path === 'pages/record/record' || path === 'pages/trends/trends' || (path === 'pages/analysis/analysis' &&
     (options.query?.scope || page?.options?.scope || page?.data?.scope) === 'public');
 }

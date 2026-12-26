@@ -154,6 +154,8 @@ const defaultWeek = () => {
 const yesterday = () => new Date(Date.parse(beijingDate() + 'T00:00:00Z') - 86400000).toISOString().slice(0,10);
 const dailyPath = day => '/api/my/daily?day=' + encodeURIComponent(day || yesterday());
 const calendarPath = month => '/api/my/calendar?month=' + encodeURIComponent(month || beijingDate().slice(0, 7));
+const annualYear = year => Number(year || beijingDate().slice(0, 4));
+const annualPath = year => '/api/my/annual?year=' + annualYear(year);
 const weeklyPath = week => '/api/my/weekly?week=' + encodeURIComponent(week || defaultWeek());
 const trendsPath = ({ period = 'week', dimension = 'tools', metric = 'users', end = '', offset = 0, snapshot = '' } = {}) =>
   `/api/insights/trends?period=${encodeURIComponent(period)}&dimension=${encodeURIComponent(dimension)}&metric=${encodeURIComponent(metric)}` + (end ? '&end=' + encodeURIComponent(end) : '') +
@@ -492,9 +494,13 @@ module.exports = {
   compareShare: (id, options) => derived('/api/shares/' + encodeURIComponent(id) + '/compare', null, options, ['/api/me', ...PERIODS.map(p=>usagePath(p.key))]),
   groupComparison: (id, data, options) => derived('/api/groups/' + encodeURIComponent(id) + '/compare', data, options, ['/api/me', groupPath(id)]),
   peekCalendar: month => peek(calendarPath(month)),
+  peekAnnual: year => peek(annualPath(year)),
   peekWeekly: week => peek(weeklyPath(week)),
   peekTrends: query => peek(trendsPath(query)),
   calendar: (month, options) => read(calendarPath(month), options),
+  annual: (year, options) => read(annualPath(year), options),
+  createAnnualShare: ({ year, year_snapshot }, options) => derived('/api/my/annual/share',
+    { year: annualYear(year), year_snapshot }, options, ['/api/me', annualPath(year)]),
   weekly: (week, options) => read(weeklyPath(week), options),
   createWeeklyShare: (data, options) => derived('/api/shares', { ...data, style: 'weekly' }, options, ['/api/me']),
   createDailyShare: (data, options) => derived('/api/shares', { ...data, style: 'daily' }, options, ['/api/me',dailyPath(data.day)]),

@@ -1,0 +1,182 @@
+<view class="annual {{motion ? 'moving' : ''}}">
+  <view wx:if="{{loading}}" class="state">正在翻开年度记录…</view>
+  <view wx:elif="{{error}}" class="state">
+    <view class="state-title">{{visitor ? '年卡暂时无法打开' : '年度回顾暂时无法打开'}}</view>
+    <view>{{error}}</view>
+    <button class="btn btn-ghost" bindtap="retry">重新加载</button>
+    <button wx:if="{{visitor}}" class="plain" bindtap="goMine">看我的年度回顾</button>
+  </view>
+
+  <block wx:elif="{{record}}">
+    <view class="tabs editions">
+      <button wx:for="{{themes}}" wx:key="id" class="plain tab {{theme === item.id ? 'tab-active' : ''}}"
+        data-theme="{{item.id}}" bindtap="selectTheme" aria-label="{{item.name}}年卡">
+        <view class="swatch" style="background:{{item.ink}};border-color:{{item.paper}}"></view>{{item.name}}
+      </button>
+    </view>
+    <view class="album" style="width:{{width}}px;height:{{height}}px">
+      <image wx:if="{{socialPosterPath}}" class="print" mode="aspectFit" src="{{socialPosterPath}}" bindtap="preview"
+        aria-label="{{record.user.nickname}}的{{card.year}}年卡，{{card.exact}} tokens，点按查看大图" />
+      <view wx:else class="proof">
+        <view class="proof-title">{{record.user.nickname}} · {{card.year}}</view>
+        <view class="proof-number">{{card.amount.value}}{{card.amount.unit}}</view>
+        <view>{{card.exact}} tokens · 含缓存</view>
+        <view>活跃 {{card.summary.active_days}} 天 · {{card.requestsText}} 次调用</view>
+        <view>{{card.range}}</view>
+        <view class="proof-note">{{imageError || '正在绘制年卡…'}}</view>
+        <button wx:if="{{imageError}}" class="plain" bindtap="renderImages">重新绘制</button>
+      </view>
+    </view>
+    <view class="actions">
+      <button class="btn btn-ghost" disabled="{{!socialPosterPath || saving}}" loading="{{saving}}" bindtap="saveMilestoneImage">保存图片</button>
+      <button class="btn btn-primary" open-type="share" disabled="{{revoking || (!socialCoverPath && !imageError)}}">转发年卡</button>
+    </view>
+    <view class="links">
+      <button wx:if="{{!visitor}}" class="plain" disabled="{{revoking}}" bindtap="backToStory">返回回顾</button>
+      <button wx:else class="plain" bindtap="goMine">看我的年度回顾</button>
+      <button wx:if="{{!visitor}}" class="plain close-link" disabled="{{revoking}}" bindtap="revoke">关闭年卡链接</button>
+      <button wx:if="{{fromGroup}}" class="plain" bindtap="goGroup">查看本群排名</button>
+    </view>
+  </block>
+
+  <block wx:elif="{{v}}">
+    <view class="toolbar">
+      <picker mode="selector" range="{{years}}" value="{{yearIndex}}" disabled="{{creating || years.length === 1}}" bindchange="changeYear">
+        <view class="choose">{{v.year}} 年<view wx:if="{{years.length > 1}}" class="chevron"></view></view>
+      </picker>
+      <button class="plain motion" bindtap="toggleMotion">{{motion ? '关闭动效' : '开启动效'}}</button>
+      <button wx:if="{{v.hasData}}" class="plain" disabled="{{creating}}" bindtap="makeCard">{{creating ? '制作中…' : '制作年卡'}}</button>
+    </view>
+    <view wx:if="{{!v.hasData}}" class="state">
+      <view class="state-title">{{v.year}} 年还没有同步记录</view>
+      <view>接入电脑并同步用量后，就能翻开这一年的回顾。</view>
+      <button wx:if="{{otherYear}}" class="btn btn-primary" bindtap="otherYear">回顾 {{otherYear}} 年</button>
+      <button class="btn btn-ghost" bindtap="goConnect">接入电脑</button>
+    </view>
+
+    <block wx:else>
+      <swiper class="book" current="{{pageIndex}}" duration="{{motion ? 290 : 0}}" bindchange="turn"
+        style="width:{{width}}px;height:{{height}}px">
+        <swiper-item wx:for="{{slides}}" wx:for-item="slide" wx:key="id" class="leaf">
+          <view style="font-size:{{unit}}px" class="paper {{slide.id}} {{pageIndex === index ? 'current' : ''}}">
+            <view class="mast">
+              <text class="year">{{v.year}}</text><text class="chapter">{{slide.name}}</text>
+              <text class="folio">{{index + 1}} / {{slides.length}}</text>
+            </view>
+            <view wx:if="{{slide.theme}}" class="scene">
+              <image class="landscape" wx:if="{{art[slide.theme]}}" src="{{art[slide.theme]}}" mode="scaleToFill" aria-hidden="true" />
+            </view>
+
+            <block wx:if="{{slide.id === 'total'}}">
+              <view class="headline appear">
+                <view class="number"><text style="font-size:{{v.totalSize}}em">{{v.amount.value}}</text><text class="suffix">{{v.amount.unit}}</text></view>
+                <view class="exact">{{v.exact}} tokens · 含缓存</view>
+              </view>
+              <view class="foot">
+                <view class="summary">活跃 {{v.summary.active_days}} 天 · {{v.requestsText}} 次调用</view>
+                <view class="detail">{{v.range}} · 已同步 {{v.reported_days}} 天</view>
+              </view>
+            </block>
+
+            <block wx:elif="{{slide.id === 'months'}}">
+              <view class="headline appear">
+                <view class="title">{{v.bestMonth ? v.bestMonth + ' 月，用得最多' : '每个月的用量'}}</view>
+                <view class="sub">{{v.bestMonth ? v.bestAmount.value + v.bestAmount.unit + ' tokens · 含缓存' : '有同步记录的月份，用量均为零'}}</view>
+              </view>
+              <view class="chart">
+                <view wx:for="{{v.months}}" wx:key="month" class="column {{selected.month === item.month ? 'chosen' : ''}} {{item.state}}"
+                  data-index="{{index}}" bindtap="selectMonth" aria-role="button" aria-label="查看{{item.month}}月用量">
+                  <view wx:if="{{item.state === 'active'}}" class="bar" style="height:{{item.height}}%;animation-delay:{{index * 18}}ms"></view>
+                  <text wx:elif="{{item.state === 'zero'}}" class="symbol">0</text>
+                  <text wx:elif="{{item.state === 'missing'}}" class="symbol">–</text>
+                  <text class="tick">{{item.month}}</text>
+                </view>
+              </view>
+              <view class="legend">点按月份查看 · 横线表示未同步</view>
+              <view class="foot">
+                <view class="summary">{{selected.month}} 月</view>
+                <view class="detail">{{selected.caption}}</view>
+              </view>
+            </block>
+
+            <block wx:elif="{{slide.id === 'half'}}">
+              <view class="headline appear">
+                <view class="title">哪一天，累计用量</view>
+                <view class="title">达到了一半？</view>
+              </view>
+              <view class="postmark" aria-hidden="true"><text>½</text></view>
+              <view class="mail {{opened ? 'unsealed' : ''}}" bindtap="toggleLetter" aria-role="button" aria-label="{{opened ? v.halfText + '，点按收起' : '点按拆信'}}">
+                <view class="envelope">
+                  <view class="flap"></view>
+                  <view class="letter" aria-hidden="{{!opened}}">
+                    <view class="letter-label">{{v.year}} 年</view>
+                    <view class="letter-date">{{v.halfText}}</view>
+                  </view>
+                  <view class="fold-left"></view><view class="fold-right"></view><view class="fold-base"></view>
+                  <view class="seal"><text>{{opened ? '收' : '拆'}}</text></view>
+                </view>
+              </view>
+              <view class="mail-note">{{opened ? '累计用量首次达到本期总量的 50%' : '点按信封，揭晓日期'}}</view>
+              <view class="postscript">{{v.range}}</view>
+            </block>
+
+            <block wx:elif="{{slide.id === 'peak'}}">
+              <view class="ticket-line"></view>
+              <view class="headline appear">
+                <view class="title">{{v.peakText}}</view>
+                <view class="sub">{{v.peakExact}} tokens</view>
+              </view>
+              <view class="stamp"><text>单日</text><text>最高</text></view>
+              <view class="foot">
+                <view class="summary">这一天，占了 {{v.peakRatio}}</view>
+                <view class="detail">按 {{v.range}} 总用量计算</view>
+              </view>
+            </block>
+
+            <block wx:elif="{{slide.id === 'kit'}}">
+              <view class="headline appear">
+                <view class="title">这一年，和谁同行？</view>
+              </view>
+              <view class="filters">
+                <view wx:if="{{v.tools.length}}" class="filter {{dimension === 'tools' ? 'selected' : ''}}" data-key="tools" bindtap="switchDimension" aria-role="button">工具</view>
+                <view wx:if="{{v.models.length}}" class="filter {{dimension === 'models' ? 'selected' : ''}}" data-key="models" bindtap="switchDimension" aria-role="button">模型</view>
+              </view>
+              <view class="companions">
+                <view wx:for="{{v[dimension]}}" wx:key="name" class="companion" style="animation-delay:{{index * 70}}ms">
+                  <view class="rank">0{{index + 1}}</view>
+                  <view class="partner">
+                    <view class="name">{{item.name}}</view>
+                    <view class="count">{{item.amount.value}}{{item.amount.unit}} tokens</view>
+                  </view>
+                  <view class="rosette" aria-hidden="true"></view>
+                </view>
+              </view>
+              <view class="kit-note">按已同步的{{dimension === 'tools' ? '工具' : '模型'}}用量排序 · 仅自己可见</view>
+            </block>
+
+            <block wx:elif="{{slide.id === 'streak'}}">
+              <view class="headline appear">
+                <view class="title">连续 {{v.streakDays}} 天</view>
+                <view class="sub">最长连续活跃 · {{v.streakRange}}</view>
+              </view>
+              <view class="foot">
+                <view class="summary">这一年，活跃了 {{v.summary.active_days}} 天</view>
+                <view class="detail">首次 {{v.firstText}} · 最近 {{v.lastText}}</view>
+              </view>
+            </block>
+          </view>
+        </swiper-item>
+      </swiper>
+      <view class="progress" aria-hidden="true">
+        <view wx:for="{{slides}}" wx:key="id" class="step {{index === pageIndex ? 'here' : ''}}"></view>
+      </view>
+      <view class="actions">
+        <button class="btn btn-ghost" disabled="{{!pageIndex || creating}}" bindtap="previous">上一页</button>
+        <button class="btn btn-primary" disabled="{{creating}}" bindtap="next">{{pageIndex === slides.length - 1 ? '制作年卡' : '下一页'}}</button>
+      </view>
+      <view wx:if="{{notice}}" class="notice">{{notice}}</view>
+      <view class="privacy">年卡仅公开头像、昵称和年度汇总</view>
+    </block>
+  </block>
+</view>
+<canvas type="2d" id="annualCanvas" class="export-canvas"></canvas>

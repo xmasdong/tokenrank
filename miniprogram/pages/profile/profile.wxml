@@ -1,5 +1,18 @@
 <import src="../../templates/profile-editor.wxml" />
 <view class="page">
+  <button class="annual-entry" bindtap="goAnnual">
+    <view class="annual-copy">
+      <view>年度 Token 回顾</view>
+      <view class="annual-subtitle">{{user && !hasReported ? '接入电脑后，回顾全年的用量' : '全年用量、活跃足迹与年度卡片'}}</view>
+    </view>
+    <view class="annual-scenery" aria-hidden="true">
+      <view class="annual-sun"></view>
+      <view class="annual-ridge annual-far"></view>
+      <view class="annual-ridge annual-middle"></view>
+      <view class="annual-ridge annual-near"></view>
+    </view>
+    <text class="menu-arrow" aria-hidden="true">›</text>
+  </button>
   <view class="tabs period-tabs"><view wx:for="{{periods}}" wx:key="key" class="tab {{period === item.key ? 'tab-active' : ''}}" data-key="{{item.key}}" bindtap="switchPeriod">{{item.label}}</view></view>
   <view wx:if="{{loading || usageLoading}}" class="loading-state"><view class="sk loading-number"></view><view class="note">加载中…</view></view>
   <view wx:elif="{{error || usageError}}" class="error-note">{{error || usageError}}<button class="btn btn-ghost" bindtap="load">重新加载</button></view>

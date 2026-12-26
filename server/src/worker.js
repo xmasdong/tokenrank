@@ -16,6 +16,7 @@ import { analyticsRows, aggregateAnalytics, communityAudience, analyticsQuery } 
 import { insightPolicy, requireInsightAccess } from './insight-access.js';
 import { groupPk, rankSnapshot } from './group-pk.js';
 import { calendarReport, weeklyReport, dailyReport, validDay } from './history.js';
+import { loadAnnual, annualShare } from './annual.js';
 import { trendQuery, trendReport } from './trends.js';
 import { connectionReminderMeta, reminderMeta, reminderStatus, acknowledgeReminderPrompt, reserveReminder, cancelReminder, runReminders } from './reminders.js';
 import { emailRegistrationStatus, saveEmailRegistration, removeEmailRegistration } from './email-registration.js';
@@ -180,6 +181,21 @@ async function route(request, env, url, path) {
     return withCors(await groupPk(env, user, path.split('/')[3], await readJson(request), userOrigin(env, request)));
   }
 
+  if (path === '/api/my/annual' || path === '/api/my/annual/share') {
+    const user = await sessionUser(request, env);
+    if (!user) return withCors(jsonError(401, '请先登录'));
+    if (user.disabled_at != null) return withCors(jsonError(403, '账号已停用'));
+    if (path.endsWith('/share')) {
+      if (method !== 'POST') return withCors(jsonError(405, 'method not allowed'));
+      if (url.search) return withCors(jsonError(400, '年度回顾分享参数无效'));
+      return withCors(await annualShare(env, user, userOrigin(env, request), await readJson(request, 1024)));
+    }
+    if (method !== 'GET') return withCors(jsonError(405, 'method not allowed'));
+    if (url.searchParams.getAll('year').length > 1) return withCors(jsonError(400, '请只选择一个年份'));
+    const report = await loadAnnual(env, user.id, url.searchParams.get('year'));
+    return withCors(report instanceof Response ? report : Response.json(report));
+  }
+
   if (method === 'GET' && ['/api/my/calendar', '/api/my/weekly', '/api/my/daily'].includes(path)) {
     const user = await sessionUser(request, env);
     if (!user) return withCors(jsonError(401, '请先登录'));
@@ -264,6 +280,10 @@ async function route(request, env, url, path) {
     const user = await sessionUser(request, env);
     if (!user) return withCors(jsonError(401, '请先登录'));
     const body = await readJson(request);
+    // An annual request must never fall back to an ordinary "today" card.
+    if (body?.style === 'annual' || body?.year !== undefined || body?.year_snapshot !== undefined ||
+        ['annual', 'year'].includes(body?.period))
+      return withCors(jsonError(400, '请从年度回顾页面分享'));
     let milestone = null;
     if (body?.style === 'milestone') {
       if (user.disabled_at) return withCors(jsonError(403,'账号已停用'));
@@ -310,6 +330,7 @@ async function route(request, env, url, path) {
     let source = await readShare(env, path.split('/')[3]);
     if (source?.style === 'comparison') source = await readShare(env, source.comparison.source_id);
     if (!source) return withCors(jsonError(404, '分享记录已失效或已被取消'));
+    if (source.style === 'annual') return withCors(jsonError(400, '年度回顾不支持 PK'));
     const owner = await env.DB.prepare('SELECT user_id FROM usage_shares WHERE id=?1').bind(source.id).first();
     if (owner?.user_id === user.id) return withCors(Response.json({ error: '这是你自己的用量记录', code: 'SELF_COMPARISON' }, { status: 409 }));
     if (!source.usage) return withCors(jsonError(400,'群数据不能用于个人 PK'));

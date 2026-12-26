@@ -1,5 +1,16 @@
 @import "../../styles/profile-editor.wxss";
 .page { padding: 0 16px 32px; }
+.page .annual-entry { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 14px 0; background: var(--surface); border-radius: 0; border-bottom: 1rpx solid var(--separator); color: var(--text); font-size: 17px; font-weight: 500; line-height: 1.5; text-align: left; }
+.annual-entry::after { border: none; }
+.annual-entry:active { background: var(--surface-muted); }
+.annual-copy { flex: 1; min-width: 0; }
+.annual-subtitle { margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--text-secondary); }
+.annual-scenery { position: relative; flex: none; width: 78px; height: 40px; overflow: hidden; }
+.annual-sun { position: absolute; left: 17px; top: 5px; width: 22px; height: 22px; border-radius: 50%; background: #F3A34F; box-shadow: 0 0 0 4px #FFF3DF; }
+.annual-ridge { position: absolute; bottom: 0; width: 0; height: 0; border-style: solid; border-color: transparent; }
+.annual-far { left: 9px; border-width: 0 32px 32px 37px; border-bottom-color: #B0D8C9; }
+.annual-middle { left: 27px; border-width: 0 16px 19px 35px; border-bottom-color: #579887; }
+.annual-near { left: 0; border-width: 0 39px 19px 19px; border-bottom-color: #225948; }
 .period-tabs { margin: 0 -16px; }
 .section-title { font-size: 17px; font-weight: 500; margin-bottom: 12px; }
 .note { font-size: 12px; color: var(--text-muted); line-height: 1.7; margin-top: 12px; }

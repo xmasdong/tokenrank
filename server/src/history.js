@@ -26,17 +26,30 @@ async function ownRows(env, userId, from, to, groups = false, compact = false) {
   return { rows: result[0].results, history: result[1].results[0], groups: result[3]?.results || [],device_platform:state.device_platform||null };
 }
 
+/** Daily reports contain partial breakdowns. Never assign missing tokens to a named item. */
+export function topReportedNames(rows, field, limit) {
+  const totals = new Map();
+  for (const row of rows) {
+    let pairs;
+    try { pairs = JSON.parse(row[field] || '[]'); } catch { continue; }
+    if (!Array.isArray(pairs)) continue;
+    for (const pair of pairs) {
+      if (!Array.isArray(pair) || typeof pair[0] !== 'string' || !Number.isSafeInteger(pair[1]) || pair[1] <= 0) continue;
+      const name = pair[0].trim();
+      if (!name || /^(其他|未分类|unknown|other|unclassified|其他\s*\/\s*未分类)$/i.test(name)) continue;
+      totals.set(name, (totals.get(name) || 0) + pair[1]);
+    }
+  }
+  return [...totals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit)
+    .map(([name, tokens]) => ({ name, tokens }));
+}
+
 /** Only display-safe metadata. Device keys, host names and file paths never leave this report. */
 export function calendarDetails(rows,platform){
-  const models=new Map();
-  for(const row of rows){let pairs;try{pairs=JSON.parse(row.models_json||'[]');}catch{continue;}if(!Array.isArray(pairs))continue;
-    for(const pair of pairs){if(!Array.isArray(pair)||typeof pair[0]!=='string'||!pair[0].trim()||!Number.isSafeInteger(pair[1])||pair[1]<=0||/^(其他|未分类|unknown|other|unclassified|其他\s*\/\s*未分类)$/i.test(pair[0].trim()))continue;
-      const name=pair[0].trim();models.set(name,(models.get(name)||0)+pair[1]);}
-  }
-  const top=[...models].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0];
+  const [top] = topReportedNames(rows, 'models_json', 1);
   const cost=buildCosts(rows),labels={darwin:'macOS',win32:'Windows',linux:'Linux'};
   return {device:labels[platform]?{platform,label:labels[platform],basis:'current_selected_device'}:null,
-    top_model:top?{name:top[0],tokens:top[1],basis:'reported_model_tokens'}:null,
+    top_model:top?{...top,basis:'reported_model_tokens'}:null,
     cost:{basis:cost.basis,currency:cost.currency,status:cost.status,usd_micros:cost.usd_micros,
       missing_days:cost.missing_days,unpriced_count:cost.unpriced_models.length}};
 }

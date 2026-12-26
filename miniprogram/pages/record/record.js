@@ -31,6 +31,11 @@ Page({
     const requestId=this._requestId=(this._requestId||0)+1;
     this.resetSocialImages();this.setData({loading:true,error:'',record:null,milestone:null,dailyReport:null,weeklyReport:null,comparison:null,tools:[],avatarFailed:false});
     try{const record=await api.sharedRecord(this.data.id);if(requestId!==this._requestId)return;
+      if(record.style==='annual'){
+        wx.redirectTo({url:'/pages/annual/annual?id='+this.data.id,
+          fail:()=>{if(requestId===this._requestId)this.setData({loading:false,error:'暂时无法打开年卡，请重试'});}});
+        return;
+      }
       wx.setNavigationBarTitle?.({title:record.style==='milestone'?'成就记录':record.style==='daily'?'用量日报':record.style==='weekly'?'个人周报':record.style==='comparison'?'同期用量对比':record.style==='tools'?'工具偏好':'Token 用量统计'});
       const group=record.usage.group_standing;
       this.setData({record,dailyReport:record.style==='daily'?dailyShareView(record.usage):null,weeklyReport:record.style==='weekly'?weeklyView(record.usage):null,comparison:record.style==='comparison'?comparisonView(record):null,tools:toolRows(record.usage),group:group||null,groupRank:group?.rank ? '#' + integer(group.rank) : group?.hidden ? '未参与排名' : '未上榜',cost:presentCost(record.usage.cost),issuedAt:issuedAt(record.created_at),initial:[...(record.user.nickname||'记')][0],story:story(record.usage,this.data.mode),exact:integer(record.usage.summary.tokens),loading:false});
