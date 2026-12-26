@@ -11,7 +11,7 @@ export function openSource(path = DEFAULT_DB) {
     db = new DatabaseSync(path, { readOnly: true });
     db.exec('PRAGMA query_only = ON');
     db.exec('PRAGMA busy_timeout = 5000');
-    db.function('report_name', { deterministic: true }, value => String(value || '').slice(0, 60));
+    db.function('report_name', { deterministic: true }, reportName);
     const columns = db.prepare('PRAGMA table_info(events)').all();
     const missing = REQUIRED.filter(key => !columns.some(c => c.name === key));
     if (missing.length) throw new Error(`统计库结构不兼容，缺少 ${missing.join(', ')}；未修改原库，请更新适配器`);
@@ -22,53 +22,120 @@ export function openSource(path = DEFAULT_DB) {
   }
 }
 
-/** All SELECTs share one snapshot, including committed WAL records. No upstream Store or scanner is loaded. */
-export function readDays(path, { now = Date.now(), fromDay = null, costing = null } = {}) {
+const DAY = 86400000, BEIJING = 28800000;
+const dayNumber = ts => Math.floor((Number(ts) + BEIJING) / DAY);
+const midnight = day => day * DAY - BEIJING;
+const metrics = Object.keys(MAX);
+const groupedSql = `SELECT tool, model, SUM(total_tokens) tokens, SUM(input_tokens) input_tokens,
+  SUM(output_tokens) output_tokens, SUM(cached_input) cache_read, SUM(cache_write) cache_write, COUNT(*) requests
+  FROM events WHERE ts >= ? AND ts < ? GROUP BY tool COLLATE BINARY, model COLLATE BINARY`;
+
+function dayWindow(source, day, from, until) {
+  if (!Number.isSafeInteger(day)) throw new Error('统计库事件时间无效');
+  return { source, day, from: Math.max(from, midnight(day)), until: Math.min(until, midnight(day + 1)) };
+}
+
+// Only seek by day when the index covers every event. In particular, a partial index
+// or an index on (tool, ts) cannot prevent a table scan for every historical day.
+function* windows(db, from, until, fields) {
+  const indexed = db.prepare(`SELECT 1 FROM pragma_index_list('events') i, pragma_index_xinfo(i.name) c
+    WHERE i.partial = 0 AND c.seqno = 0 AND c.name = 'ts' AND c.coll = 'BINARY' LIMIT 1`).get();
+  if (indexed) {
+    const next = db.prepare('SELECT ts FROM events WHERE ts >= ? AND ts < ? ORDER BY ts LIMIT 1');
+    while (from < until) {
+      const first = next.get(from, until);
+      if (!first) break;
+      const window = dayWindow(db, dayNumber(first.ts), from, until);
+      if (window.until <= from) throw new Error('统计库事件时间无效');
+      yield window;
+      from = window.until;
+    }
+    return;
+  }
+
+  // Legacy databases may have no time index. Sort just once, then stage only the
+  // current day's counters so upstream pricing still sees the original requests.
+  const memory = new DatabaseSync(':memory:');
+  try {
+    memory.exec(`CREATE TABLE events (${REQUIRED.join(',')}, cache_write_1h); BEGIN`);
+    const insert = memory.prepare('INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?)');
+    const events = db.prepare(`SELECT ${fields} FROM events WHERE ts >= ? AND ts < ? ORDER BY ts`);
+    let day;
+    for (const row of events.iterate(from, until)) {
+      const current = dayNumber(row.ts);
+      if (day !== undefined && current !== day) {
+        yield dayWindow(memory, day, from, until);
+        memory.exec('DELETE FROM events');
+      }
+      day = current;
+      insert.run(row.ts, row.tool, row.model, row.total_tokens, row.input_tokens, row.output_tokens,
+        row.cached_input, row.cache_write, row.cache_write_1h);
+    }
+    if (day !== undefined) yield dayWindow(memory, day, from, until);
+  } finally { memory.close(); }
+}
+
+// Match SQLite BINARY ordering and its UTF-8 conversion after the 60-code-unit cut.
+// Recombine truncated names before applying any top-N limits.
+const compare = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+const reportName = value => String(value || '').slice(0, 60).toWellFormed();
+const add = (map, key, value) => map.set(key, (map.get(key) || 0) + value);
+const top = map => [...map].filter(([, n]) => n > 0)
+  .sort((a, b) => b[1] - a[1] || compare(a[0], b[0])).slice(0, 8);
+
+function summarize(dayNumber, groups) {
+  const day = new Date(dayNumber * DAY).toISOString().slice(0, 10);
+  const totals = { day, tokens: null, input_tokens: null, output_tokens: null, requests: 0, cache_read: null, cache_write: null };
+  const models = new Map(), tools = new Map(), pairs = new Map();
+  for (const row of groups) {
+    // Like SQL SUM, ignore individual NULLs but reject an entirely missing metric.
+    for (const key of metrics) if (row[key] != null) totals[key] += row[key];
+    const model = reportName(row.model), tool = reportName(row.tool);
+    if (model) add(models, model, row.tokens);
+    if (tool) add(tools, tool, row.tokens);
+    if (model && tool) {
+      if (!pairs.has(tool)) pairs.set(tool, new Map());
+      add(pairs.get(tool), model, row.tokens);
+    }
+  }
+  for (const key of metrics) {
+    if (!Number.isSafeInteger(totals[key]) || totals[key] < 0 || totals[key] > MAX[key])
+      throw new Error(`${day} 的 ${key} 超出当前上报协议范围；已停止同步，不截断或改写原始数据`);
+  }
+  const linked = [];
+  for (const [tool, entries] of pairs) {
+    for (const [model, n] of entries) if (n > 0) linked.push([tool, model, n]);
+  }
+  linked.sort((a, b) => b[2] - a[2] || compare(a[0], b[0]) || compare(a[1], b[1]));
+  return { ...totals, models: top(models), tools: top(tools), tool_models: linked.slice(0, 128) };
+}
+
+/** All days share one read-only snapshot, including committed WAL records. */
+export function readDays(path, { now = Date.now(), fromDay = null, costing = null, priceDay = null } = {}) {
   const db = openSource(path);
   try {
     db.exec('BEGIN');
     const from = fromDay ? Date.parse(fromDay + 'T00:00:00+08:00') : 0;
-    const rows = db.prepare(`SELECT CAST((ts + 28800000) / 86400000 AS INTEGER) AS daynum,
-      SUM(total_tokens) AS tokens, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, SUM(cached_input) AS cache_read,
-      SUM(cache_write) AS cache_write, COUNT(*) AS requests
-      FROM events WHERE ts >= ? AND ts <= ? GROUP BY daynum ORDER BY daynum`).all(from, now);
-    const grouped = key => db.prepare(`SELECT CAST((ts + 28800000) / 86400000 AS INTEGER) AS daynum,
-      report_name(${key}) AS name, SUM(total_tokens) AS tokens FROM events
-      WHERE ts >= ? AND ts <= ? AND ${key} IS NOT NULL AND ${key} != ''
-      GROUP BY daynum, name ORDER BY daynum, tokens DESC, name ASC`).all(from, now);
-    const models = grouped('model'), tools = grouped('tool');
-    const associations = db.prepare(`SELECT CAST((ts + 28800000) / 86400000 AS INTEGER) AS daynum,
-      report_name(tool) AS tool_name, report_name(model) AS model_name, SUM(total_tokens) AS tokens
-      FROM events WHERE ts >= ? AND ts <= ? AND tool IS NOT NULL AND tool != '' AND model IS NOT NULL AND model != ''
-      GROUP BY daynum,tool_name,model_name ORDER BY daynum,tokens DESC,tool_name,model_name`).all(from, now);
-    const toolModels = new Map();
-    for (const row of associations) {
-      if (!toolModels.has(row.daynum)) toolModels.set(row.daynum, []);
-      const items = toolModels.get(row.daynum);
-      if (items.length < 128 && row.tokens > 0) items.push([row.tool_name, row.model_name, row.tokens]);
+    const hour = db.prepare('PRAGMA table_info(events)').all().some(c => c.name === 'cache_write_1h');
+    const fields = REQUIRED.join(',') + (hour ? ',cache_write_1h' : ',0 AS cache_write_1h');
+    const days = [];
+    let grouped;
+    for (const window of windows(db, from, now + 1, fields)) {
+      grouped ??= window.source.prepare(groupedSql);
+      const rows = grouped.all(window.from, window.until);
+      const result = summarize(window.day, rows);
+      const cost = priceDay?.(window, fields, rows, result.tokens);
+      if (cost) result.cost = cost;
+      days.push(result);
     }
-    const detailMap = list => {
-      const map = new Map();
-      for (const r of list) {
-        const items = map.get(r.daynum) || [];
-        if (items.length < 8 && r.tokens > 0) items.push([String(r.name).slice(0, 60), r.tokens]);
-        map.set(r.daynum, items);
+    // Keep the public readDays callback compatible with pre-existing consumers.
+    if (costing) {
+      const costs = costing(db, from, now);
+      for (const row of days) {
+        const key = Date.parse(row.day) / DAY;
+        if (costs?.has(key)) row.cost = costs.get(key);
       }
-      return map;
-    };
-    const modelMap = detailMap(models), toolMap = detailMap(tools);
-    const costs = costing ? costing(db, from, now) : null;
-    const days = rows.map(row => {
-      const day = new Date(row.daynum * 86400000).toISOString().slice(0, 10);
-      for (const [key, max] of Object.entries(MAX)) {
-        if (!Number.isSafeInteger(row[key]) || row[key] < 0 || row[key] > max)
-          throw new Error(`${day} 的 ${key} 超出当前上报协议范围；已停止同步，不截断或改写原始数据`);
-      }
-      return { day, tokens: row.tokens, input_tokens: row.input_tokens, output_tokens: row.output_tokens, requests: row.requests, cache_read: row.cache_read, cache_write: row.cache_write,
-        models: modelMap.get(row.daynum) || [], tools: toolMap.get(row.daynum) || [],
-        tool_models: toolModels.get(row.daynum) || [],
-        ...(costs?.has(row.daynum) ? { cost: costs.get(row.daynum) } : {}) };
-    });
+    }
     db.exec('COMMIT');
     return days;
   } finally { db.close(); }
