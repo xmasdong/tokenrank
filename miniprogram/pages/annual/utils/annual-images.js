@@ -1,6 +1,6 @@
 const { drawLandscape } = require('./annual-art');
 const { drawAnnualPoster, seedFor, WIDTH, HEIGHT, COVER_HEIGHT } = require('./annual-poster');
-const { loadCodeImage } = require('./share-code');
+const { loadCodeImage } = require('../../../utils/share-code');
 
 function canvasFor(wx, page) {
   return new Promise((resolve, reject) => {
@@ -24,7 +24,7 @@ function paint(wx, page, canvas, w, h, draw) {
 
 async function portrait(canvas, url) {
   if (!url) return null;
-  const { loadAvatarImage } = require('./share-avatar');
+  const { loadAvatarImage } = require('../../../utils/share-avatar');
   let timer;
   try {
     return await Promise.race([

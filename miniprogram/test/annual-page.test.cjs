@@ -64,7 +64,7 @@ function fixture(options = {}, overrides = {}) {
       if (name.endsWith('/api')) return api;
       if (name.endsWith('/flow')) return { enteredFromGroup: () => false };
       if (name.endsWith('/annual-images')) return { annualImages: () => ({ renderImages() {} }) };
-      return require('../utils/' + path.basename(name));
+      return require(path.resolve(__dirname, '../pages/annual', name));
     },
   });
   page.setData = (patch, done) => { Object.assign(page.data, patch); done?.(); };
@@ -316,7 +316,7 @@ test('兼容旧分享记录入口，年度记录不会被当成今日用量或�
     require(name) {
       if (name.endsWith('/api')) return api;
       if (name.endsWith('/flow')) return { enteredFromGroup: () => false };
-      return require('../utils/' + path.basename(name));
+      return require(path.resolve(__dirname, '../pages/record', name));
     },
   });
   page.setData = patch => Object.assign(page.data, patch);

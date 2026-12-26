@@ -1,4 +1,4 @@
-const { compact, integer } = require('./usage');
+const { compact, integer } = require('../../../utils/usage');
 
 const count = value => Number.isSafeInteger(value) && value >= 0;
 

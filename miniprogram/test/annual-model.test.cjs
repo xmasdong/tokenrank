@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { annualView, annualTitle } = require('../utils/annual');
+const { annualView, annualTitle } = require('../pages/annual/utils/annual');
 
 const snapshot = () => ({
   year: 2026, from: '2026-01-01', to: '2026-11-02', reported_days: 5,

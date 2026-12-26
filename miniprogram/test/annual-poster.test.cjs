@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { THEMES, themeFor, drawLandscape } = require('../utils/annual-art');
-const { drawAnnualPoster, seedFor, WIDTH, HEIGHT, COVER_HEIGHT } = require('../utils/annual-poster');
+const { THEMES, themeFor, drawLandscape } = require('../pages/annual/utils/annual-art');
+const { drawAnnualPoster, seedFor, WIDTH, HEIGHT, COVER_HEIGHT } = require('../pages/annual/utils/annual-poster');
 const { CODE_PATH } = require('../utils/share-code');
 
 const codeImage = { src: CODE_PATH };

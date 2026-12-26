@@ -104,7 +104,9 @@ test('注销清空年度回顾，迟到的分享响应不可复用', async () =>
 });
 
 test('我的页面在用量加载前提供年度入口，不预读年度数据，注销状态先处理账号', async () => {
-  assert.ok(JSON.parse(source('app.json')).pages.includes(annualRoute));
+  const { pages, subPackages } = JSON.parse(source('app.json'));
+  assert.ok(!pages.includes(annualRoute));
+  assert.ok(subPackages.some(pkg => pkg.pages.some(page => pkg.root + '/' + page === annualRoute)));
   const template = source('pages/profile/profile.wxml');
   assert.match(template.split('wx:if="{{loading')[0], /bindtap="goAnnual"[\s\S]*年度 Token 回顾/);
   let page, state = '', annualReads = 0;

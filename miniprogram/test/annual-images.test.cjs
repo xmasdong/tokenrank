@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { annualImages } = require('../utils/annual-images');
+const { annualImages } = require('../pages/annual/utils/annual-images');
 const { milestoneSaving } = require('../utils/milestone-save');
 
 const flush = () => new Promise(resolve => setImmediate(resolve));

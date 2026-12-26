@@ -12,7 +12,6 @@
     "pages/compare/compare",
     "pages/analysis/analysis",
     "pages/calendar/calendar",
-    "pages/annual/annual",
     "pages/weekly/weekly",
     "pages/trends/trends",
     "pages/account/account",
@@ -23,6 +22,9 @@
     "pages/topup-edit/topup-edit",
     "pages/daily/daily",
     "pages/achievements/achievements"
+  ],
+  "subPackages": [
+    { "root": "pages/annual", "pages": ["annual"] }
   ],
   "window": {
     "navigationBarTitleText": "Token 群排名",

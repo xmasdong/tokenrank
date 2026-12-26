@@ -1,9 +1,9 @@
 const api = require('../../utils/api');
 const flow = require('../../utils/flow');
 const { integer } = require('../../utils/usage');
-const { annualView, annualTitle } = require('../../utils/annual');
-const { THEMES, themeFor } = require('../../utils/annual-art');
-const { annualImages } = require('../../utils/annual-images');
+const { annualView, annualTitle } = require('./utils/annual');
+const { THEMES, themeFor } = require('./utils/annual-art');
+const { annualImages } = require('./utils/annual-images');
 const { milestoneSaving } = require('../../utils/milestone-save');
 
 const validId = id => typeof id === 'string' && /^[0-9a-f]{24}$/.test(id);

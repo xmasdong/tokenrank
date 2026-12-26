@@ -1,5 +1,5 @@
 const { themeFor, drawLandscape } = require('./annual-art');
-const { drawCodeBadge } = require('./share-code');
+const { drawCodeBadge } = require('../../../utils/share-code');
 const { annualView } = require('./annual');
 
 const WIDTH = 1000, HEIGHT = 1400, COVER_HEIGHT = 800;
