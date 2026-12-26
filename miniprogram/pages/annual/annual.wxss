@@ -43,7 +43,8 @@
 .headline { position: absolute; top: 21em; left: 6.5em; right: 6.5em; }
 .number { display: flex; height: 17.3em; line-height: 1; align-items: baseline; white-space: nowrap; }
 .suffix { font-size: 7.5em; color: #BF4823; margin-left: .14em; }
-.exact { font-size: 3.9em; font-weight: 500; }
+.exact { white-space: nowrap; font-size: 3.8em; font-weight: 500; }
+.total .summary { font-size: 4.2em; }
 .total .headline { top: 18.5em; }
 .title { font-size: 8.1em; line-height: 1.24; font-weight: 650; }
 .sub { margin-top: .8em; font-size: 4.4em; font-weight: 500; }
@@ -66,7 +67,7 @@
 .chosen .tick, .chosen .symbol { color: #A23821; font-weight: 700; }
 .future .tick { opacity: .5; }
 .legend { position: absolute; bottom: 21.5%; left: 6.5%; font-size: 3.65em; color: #386052; }
-.months .detail { font-size: 3.95em; }
+.months .detail { font-size: 3.75em; }
 
 /* A folded letter. The face, flap and inside move independently. */
 .half { background: #FFE2CC; color: #702E22; }
@@ -103,6 +104,22 @@
 .peak .foot::after { right: -3em; }
 .stamp { position: absolute; right: 7em; top: 19em; width: 18em; height: 18em; border: .8em double #A23821; border-radius: 50%; transform: rotate(13deg); color: #A23821; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .stamp text { font-weight: 600; font-size: 5em; letter-spacing: .08em; }
+.peak .sub { width: 16em; font-size: 4.2em; white-space: nowrap; }
+.peak .flip { position: absolute; right: 7%; z-index: 3; display: flex; align-items: center; justify-content: center; min-height: 44px; width: 7.4em; font-size: 3.85em; font-weight: 600; border: 1px solid #FFE2A3; border-radius: 5px; color: #FFE2A3; }
+.flip:active { opacity: .75; }
+.clock { color: #FFF2CC; background: #143E43; }
+.clock .mast { border-color: #48706B; }
+.clock .sub { color: #BEDDCC; }
+.dial { position: absolute; left: 19em; top: 45em; width: 62em; height: 62em; border-radius: 50%; box-sizing: border-box; border: .8em solid #F7BD69; background: #0D2F38; box-shadow: 0 0 0 1em #143E43, 0 0 0 1.3em #DAA868, 0 0 0 4em #1D5153; }
+.mark { position: absolute; top: 2em; left: 50%; margin-left: -.45em; width: .9em; height: 3.6em; transform-origin: .45em 28.2em; background: #FCE5B9; border-radius: 1em; }
+.mark:nth-child(3n+1) { width: 1.8em; margin-left: -.9em; transform-origin: .9em 28.2em; height: 5em; background: #F6A754; }
+.hand { position: absolute; left: 50%; bottom: 50%; border-radius: 1em; transform-origin: center bottom; }
+.hour { width: 2.2em; margin-left: -1.1em; height: 15em; background: #FFF2CC; }
+.minute { width: 1.3em; margin-left: -.65em; height: 22em; background: #F29A50; }
+.hub { position: absolute; top: 50%; left: 50%; margin: -2.5em; box-sizing: border-box; width: 5em; height: 5em; border-radius: 50%; border: .9em solid #FFBF6E; background: #17373B; }
+.readout, .clock-note { position: absolute; left: 5%; right: 5%; text-align: center; }
+.readout { top: 81.5%; font: 700 10em/1.15 "Avenir Next", -apple-system, sans-serif; }
+.clock-note { top: 92.5%; font-size: 3.55em; color: #C4E3D2; }
 .streak { background: #10253F; color: #FFF1C7; }
 .streak .mast { border-color: #486077; }
 .streak .foot { background: #091D32; }
@@ -130,13 +147,13 @@
 @keyframes enter { from { opacity: 0; transform: translateY(2em); } to { opacity: 1; transform: translateY(0); } }
 @keyframes grow { from { transform: scaleY(.01); } to { transform: scaleY(1); } }
 @keyframes punch { from { opacity: 0; transform: rotate(20deg) scale(1.4); } to { opacity: 1; transform: rotate(13deg) scale(1); } }
-.moving .current .appear, .moving .current .companion { animation: enter 320ms cubic-bezier(.2,.7,.25,1) backwards; }
+.moving .current .appear, .moving .current .dial, .moving .current .companion { animation: enter 320ms cubic-bezier(.2,.7,.25,1) backwards; }
 .moving .current .bar { animation-name: grow; animation-duration: 330ms; animation-timing-function: ease-out; animation-fill-mode: backwards; }
 .moving .current .stamp { animation: punch 240ms 150ms ease-out backwards; }
 .moving .flap, .moving .seal { transition: transform 260ms ease-out; }
 .moving .letter { transition: transform 340ms cubic-bezier(.22,.6,.28,1); }
 .moving .unsealed .letter { transition-delay: 130ms; }
 @media (prefers-reduced-motion: reduce) {
-  .moving .current .appear, .moving .current .companion, .moving .current .bar, .moving .current .stamp { animation: none; }
+  .moving .current .appear, .moving .current .dial, .moving .current .companion, .moving .current .bar, .moving .current .stamp { animation: none; }
   .moving .flap, .moving .seal, .moving .letter { transition: none; }
 }

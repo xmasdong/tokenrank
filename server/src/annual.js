@@ -2,14 +2,23 @@ import { beijingDay, jsonError } from './lib.js';
 import { addDays, digest, topReportedNames, validDay } from './history.js';
 import { saveShare } from './shares.js';
 
+// The selected device's daily row retains only its last server write. A later
+// backfill can erase the same-day write; neither is a time of actual tool use.
+function sameDayWriteTime(day, stamp, now) {
+  if (!Number.isSafeInteger(stamp) || stamp <= 0 || stamp > now) return null;
+  const local = new Date(stamp + 8 * 3600000).toISOString();
+  return local.slice(0, 10) === day ? local.slice(11, 16) : null;
+}
+
 // Rows are unique per Beijing day and sorted by day. Updating a best only on
-// strict improvement keeps the earliest peak and streak on ties.
-function summarize(rows, to) {
+// strict improvement keeps the earliest date on ties, including equal HH:mm.
+function summarize(rows, to, now) {
   const months = Array.from({ length: 12 }, (_, i) => ({
     month: i + 1, tokens: null, active_days: 0, reported_days: 0, future: i + 1 > Number(to.slice(5, 7)),
   }));
   let tokens = 0, requests = 0, activeDays = 0, first = null, last = null;
   let peak = null, streak = null, run = 0, start = null;
+  let requestPeak = null, latestUpload = null;
   for (const row of rows) {
     const month = months[Number(row.day.slice(5, 7)) - 1];
     month.tokens = (month.tokens ?? 0) + row.tokens;
@@ -17,7 +26,11 @@ function summarize(rows, to) {
     tokens += row.tokens;
     requests += row.requests;
     if (row.tokens > (peak?.tokens ?? 0)) peak = { day: row.day, tokens: row.tokens };
-    if (row.tokens === 0 && row.requests === 0) continue;
+    if (row.requests > (requestPeak?.requests ?? 0)) requestPeak = { day: row.day, requests: row.requests };
+    if (!(row.tokens > 0 || row.requests > 0)) continue;
+    const time = sameDayWriteTime(row.day, row.updated_at, now);
+    if (time && (!latestUpload || time > latestUpload.time))
+      latestUpload = { day: row.day, time, basis: 'same_day_last_write' };
     month.active_days++;
     activeDays++;
     first ??= row.day;
@@ -38,6 +51,7 @@ function summarize(rows, to) {
     reported_days: rows.length,
     summary: { tokens: rows.length ? tokens : null, requests: rows.length ? requests : null, active_days: activeDays },
     first_active: first, last_active: last, half_day: halfDay, peak, streak, months,
+    request_peak: requestPeak, latest_upload: latestUpload,
     top_tools: topReportedNames(rows, 'tools_json', 3), top_models: topReportedNames(rows, 'models_json', 3),
   };
 }
@@ -49,9 +63,9 @@ export async function loadAnnual(env, userId, value, now = Date.now()) {
     return jsonError(400, '年份无效，请选择当前或过去的年份');
   const from = year + '-01-01', to = year === currentYear ? today : year + '-12-31';
   // One transaction, even on a source-device switch. The year picker needs no
-  // model details outside this year, and no daily data leaves the server.
+  // model details outside this year. Raw day rows never leave the server.
   const [daily, available, status] = await env.DB.batch([
-    env.DB.prepare(`SELECT day,tokens,requests,tools_json,models_json FROM ranked_usage
+    env.DB.prepare(`SELECT day,tokens,requests,tools_json,models_json,updated_at FROM ranked_usage
       WHERE user_id=?1 AND day>=?2 AND day<=?3 ORDER BY day`).bind(userId, from, to),
     env.DB.prepare(`SELECT DISTINCT substr(day,1,4) AS year FROM ranked_usage
       WHERE user_id=?1 AND day>='2000-01-01' AND day<=?2`).bind(userId, today),
@@ -62,10 +76,12 @@ export async function loadAnnual(env, userId, value, now = Date.now()) {
   if (!ready && legacy) return jsonError(409, '请先更新电脑同步器，以查看含缓存的总用量');
   const years = [...new Set([currentYear, ...available.results.map(r => Number(r.year))])].sort((a, b) => b - a);
   const rows = daily.results.filter(row => validDay(row.day));
+  const report = summarize(rows, to, now);
   // Bind the confirmation to this account and this year's source data. Changes
-  // to the picker (e.g. a backfilled earlier year) do not invalidate this report.
-  const snapshot = await digest([userId, from, to, rows]);
-  return { year, current_year: currentYear, years, from, to, ...summarize(rows, to), snapshot };
+  // to write times matter only if the displayed winner or clock minute changes.
+  const usage = rows.map(({ updated_at, ...row }) => row);
+  const snapshot = await digest([userId, from, to, usage, report.latest_upload]);
+  return { year, current_year: currentYear, years, from, to, ...report, snapshot };
 }
 
 export async function annualShare(env, user, origin, body) {

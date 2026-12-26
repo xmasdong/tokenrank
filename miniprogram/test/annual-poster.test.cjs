@@ -103,7 +103,7 @@ test('长昵称可以缩略，最大年度用量和精确数字完整，文字�
     const [qr] = images;
     assert.ok(texts.some(t => t.s === '🌕'));
     assert.ok(texts.some(t => t.s.startsWith('🌕星球') && t.s.endsWith('…')));
-    assert.ok(texts.some(t => t.s === '36500000.00'), texts.map(t => t.s).join(' / '));
+    assert.ok(texts.some(t => t.s === '3650.00'), texts.map(t => t.s).join(' / '));
     assert.ok(texts.some(t => t.s.includes('3,650,000,000,000,000 tokens')));
     if (!cover) assert.ok(texts.some(t => t.s.includes('3,650,000,000 次调用')));
     for (const t of texts) {
@@ -132,5 +132,22 @@ test('隐私明细和内部标识不能改变公开图像；缺码、缺数据�
     assert.throws(() => render({ cover, codeImage: null }), /小程序码/);
     assert.throws(() => render({ cover, record: { ...record, style: 'weekly' } }), /年度/);
     assert.throws(() => render({ cover, record: { ...record, usage: { ...record.usage, reported_days: 0 } } }), /年度/);
+  }
+});
+
+test('千亿、万亿和闰年上限为单位留足宽度，三个版本两种尺寸均保留完整数字', () => {
+  for (const [tokens, value, unit] of [
+    [100_000_000_000, '1000.00', '亿'], [999_999_999_999, '10000.00', '亿'],
+    [1e12, '1.00', '万亿'], [12_345_678_987_654, '12.35', '万亿'], [366 * 1e13, '3660.00', '万亿'],
+  ]) {
+    const usage = { ...record.usage, summary: { tokens, requests: 366 * 1e7, active_days: 366 } };
+    for (const cover of [true, false]) for (const theme of THEMES) {
+      const { texts } = render({ theme: theme.id, cover, record: { ...record, usage } });
+      const main = texts.find(t => t.s === value), suffix = texts.find(t => t.s === unit);
+      assert.ok(main.right < suffix.left && suffix.right <= 936);
+      const exact = texts.find(t => t.s === tokens.toLocaleString('en-US') + ' tokens · 含缓存');
+      assert.ok(exact && exact.right <= 936);
+      if (cover) assert.ok(exact.right < texts.find(t => t.s.startsWith('截至')).left);
+    }
   }
 });

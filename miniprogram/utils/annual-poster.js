@@ -20,13 +20,21 @@ function drawAnnualPoster(ctx, { record, theme, codeImage, avatarImage, cover = 
       // Keep every digit for large totals. Only names may be ellipsized.
       font(size * Math.max(ellipsize ? .74 : 0, .985 * max / measured));
     }
-    if (ctx.measureText(s).width > max) {
+    if (ellipsize && ctx.measureText(s).width > max) {
       const chars = Array.from(s);
       while (chars.length && ctx.measureText(chars.join('') + '…').width > max) chars.pop();
       s = chars.join('') + '…';
     }
+    // Some device fonts round fractional sizes. Keep a final width bound
+    // even there, without dropping the last digit.
+    const width = ctx.measureText(s).width;
+    if (width > max) {
+      ctx.save(); ctx.translate(x, y); ctx.scale(max / width, 1);
+      ctx.fillText(s, 0, 0); ctx.restore();
+      return max;
+    }
     ctx.fillText(s,x,y);
-    return ctx.measureText(s).width;
+    return width;
   };
   const line = (x,y,w,color) => { ctx.fillStyle=color;ctx.fillRect(x,y,w,2); };
   const portrait = (x,y,r) => {
@@ -57,8 +65,10 @@ function drawAnnualPoster(ctx, { record, theme, codeImage, avatarImage, cover = 
   text('Token 群排名',936,cover?84:106,31,ink,500,243,'right');
   line(left,cover?118:154,872,id==='night'?'#486077':rail?'#BA7D42':'#CFC7A7');
   const y=cover?251:343;
-  const numberWidth=text(v.amount.value,left-6,y,cover?139:178,ink,700,cover?647:744);
-  if (v.amount.unit) text(v.amount.unit,left+numberWidth+12,y-6,cover?66:79,accent,700);
+  const unitSize = cover ? 66 : 79;
+  const unitWidth = v.amount.unit.length * (unitSize + 5);
+  const numberWidth = text(v.amount.value, left-6, y, cover ? 139 : 178, ink, 700, 860 - unitWidth);
+  if (unitWidth) text(v.amount.unit, left+numberWidth+12, y-6, unitSize, accent, 700, unitWidth);
   text(v.exact+' tokens · 含缓存',left,y+(cover?52:69),cover?34:36,ink,500,cover?700:868);
   if (cover) {
     if (!v.to.endsWith('-12-31')) text('截至 ' + v.to.slice(5).replace('-', '.'),936,303,30,ink,500,160,'right');

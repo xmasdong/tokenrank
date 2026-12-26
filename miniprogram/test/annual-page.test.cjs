@@ -325,3 +325,44 @@ test('兼容旧分享记录入口，年度记录不会被当成今日用量或�
   assert.equal(url, '/pages/annual/annual?id=' + id);
   assert.equal(page.data.record, null);
 });
+
+test('大数统一用万亿，车票可切换两种峰值，时钟按有效的当日上传记录显示', async () => {
+  const usage = { ...report(2026, 1_234_567_890_123),
+    latest_upload: { day: '2026-07-25', time: '23:58', basis: 'same_day_last_write' },
+    request_peak: { day: '2026-03-10', requests: 9 },
+  };
+  const { page } = fixture({}, { annual: async () => usage });
+  await page.onShow();
+  assert.ok(page.data.slides.some(s => s.id === 'clock'));
+  const v = page.data.v;
+  assert.equal(v.clock.hour, 359);
+  assert.equal(v.clock.minute, 348);
+  assert.equal(v.clock.day, '7 月 25 日');
+  assert.equal(v.amount.unit, '万亿');
+  assert.equal(v.amount.value, '1.23');
+  assert.equal(v.bestAmount.unit, '万亿');
+  assert.equal(v.tools[0].amount.unit, '万亿');
+  assert.equal(v.exact, '1,234,567,890,123');
+  assert.equal(page.data.callSide, false);
+  page.flipTicket();
+  assert.equal(page.data.callSide, true);
+  assert.equal(v.callDay, '3 月 10 日');
+  assert.equal(v.callRatio, '60%');
+  page.flipTicket();
+  assert.equal(page.data.callSide, false);
+  safeFallback(page);
+});
+
+test('只有请求时只展示调用峰值，不显示不可靠的时钟', async () => {
+  const usage = report(2026, 0);
+  usage.summary.requests = 5;
+  usage.request_peak = { day: '2026-02-01', requests: 5 };
+  usage.latest_upload = { day: '2026-02-01', time: '23:55', basis: 'source' };
+  const { page } = fixture({}, { annual: async () => usage });
+  await page.onShow();
+  assert.equal(page.data.v.clock, null);
+  assert.ok(!page.data.slides.some(s => s.id === 'clock'));
+  assert.equal(page.data.callSide, true);
+  page.flipTicket();
+  assert.equal(page.data.callSide, true);
+});

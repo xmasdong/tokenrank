@@ -16,8 +16,9 @@ function chapters(v) {
     { id: 'total', name: '年度总量', theme: 'dawn' },
     { id: 'months', name: '每月足迹' },
     v.halfText && { id: 'half', name: '一封来信' },
-    v.peakAmount && { id: 'peak', name: '峰值日车票', theme: 'rail' },
+    (v.peakAmount || v.callDay) && { id: 'peak', name: '峰值日车票', theme: 'rail' },
     (v.tools.length || v.models.length) && { id: 'kit', name: '同行伙伴' },
+    v.clock && { id: 'clock', name: '同步时刻' },
     v.streakDays && { id: 'streak', name: '连续活跃', theme: 'night' },
   ].filter(Boolean);
 }
@@ -35,6 +36,7 @@ Page({
   data: {
     loading: true, error: '', notice: '', visitor: false, fromGroup: false,
     v: null, years: [], yearIndex: 0, slides: [], pageIndex: 0, opened: false, dimension: 'tools',
+    callSide: false, marks: Array.from({ length: 12 }, (_, i) => i * 30),
     selected: null, motion: true, art: {}, themes: THEMES, theme: 'dawn',
     creating: false, revoking: false, record: null, card: null, saving: false, ...emptyImages,
   },
@@ -111,7 +113,7 @@ Page({
         v: next, years, yearIndex: years.indexOf(next.year), slides: chapters(next), loading: false,
         otherYear: years.find(y => y !== next.year && y !== next.current_year) || null,
         ...(!same ? {
-          pageIndex: 0, opened: false, art: {}, selected: monthDetail(month),
+          pageIndex: 0, opened: false, callSide: !next.peakAmount, art: {}, selected: monthDetail(month),
           dimension: next.tools.length ? 'tools' : 'models',
         } : {}),
       });
@@ -150,6 +152,9 @@ Page({
   selectMonth(e) {
     const row = this.data.v.months[Number(e.currentTarget.dataset.index)];
     if (row) this.setData({ selected: monthDetail(row) });
+  },
+  flipTicket() {
+    if (this.data.v?.peakAmount && this.data.v.callDay) this.setData({ callSide: !this.data.callSide });
   },
   toggleLetter() { this.setData({ opened: !this.data.opened }); },
   switchDimension(e) {

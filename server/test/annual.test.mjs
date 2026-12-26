@@ -14,9 +14,9 @@ function fixture(t, instant = '2026-03-01T00:00:00+08:00') {
   f.db.exec('DELETE FROM daily_totals');
   const insert = f.db.prepare(`INSERT INTO daily_totals
     (user_id,device_id,day,tokens,input_tokens,output_tokens,cache_read,cache_write,requests,models_json,tools_json,source_at,updated_at)
-    VALUES(?,?,?,?,0,0,?,0,?,?,?,1,1)`);
-  function day(date, tokens, { uid = 1, device = 'selected', requests = tokens ? 1 : 0, tools = [], models = [] } = {}) {
-    insert.run(uid, device, date, tokens, tokens, requests, JSON.stringify(models), JSON.stringify(tools));
+    VALUES(?,?,?,?,0,0,?,0,?,?,?,1,?)`);
+  function day(date, tokens, { uid = 1, device = 'selected', requests = tokens ? 1 : 0, tools = [], models = [], updated = 1 } = {}) {
+    insert.run(uid, device, date, tokens, tokens, requests, JSON.stringify(models), JSON.stringify(tools), updated);
   }
   return { ...f, day, advance: ms => { now += ms; },
     count: () => f.db.prepare('SELECT COUNT(*) n FROM usage_shares').get().n };
@@ -32,7 +32,8 @@ test('年度范围按北京时间换年，默认本年，无记录、零上报�
   assert.deepEqual(previous.summary, { tokens: 0, requests: 0, active_days: 0 });
   assert.equal(previous.reported_days, 1);
   assert.deepEqual(previous.months[11], { month: 12, tokens: 0, reported_days: 1, active_days: 0, future: false });
-  for (const key of ['first_active', 'last_active', 'peak', 'streak', 'half_day']) assert.equal(previous[key], null);
+  for (const key of ['first_active', 'last_active', 'peak', 'streak', 'half_day', 'request_peak', 'latest_upload'])
+    assert.equal(previous[key], null);
 
   f.advance(1);
   const current = (await f.req(annual)).data;
@@ -44,6 +45,8 @@ test('年度范围按北京时间换年，默认本年，无记录、零上报�
   assert.deepEqual(current.months[0], { month: 1, tokens: null, reported_days: 0, active_days: 0, future: false });
   assert.ok(current.months.slice(1).every(m => m.future && m.tokens === null && !m.reported_days));
   assert.equal(current.half_day, null);
+  assert.equal(current.request_peak, null);
+  assert.equal(current.latest_upload, null);
   assert.deepEqual(current.top_tools, []);
   assert.deepEqual(current.top_models, []);
   const old = (await f.req(annual + '?year=2025')).data;
@@ -129,6 +132,108 @@ test('全年 366 个高用量日不溢出，不跨自然年延长连续活跃天
   assert.equal(r.half_day, '2024-07-01');
   assert.deepEqual(r.streak, { days: 366, from: '2024-01-01', to: '2024-12-31' });
   assert.equal(r.months[1].tokens, 29e13);
+  f.db.exec('UPDATE daily_totals SET requests=10000000');
+  const high = (await f.req(annual + '?year=2024')).data;
+  assert.equal(high.summary.requests, 366e7);
+  assert.deepEqual(high.request_peak, { day: '2024-01-01', requests: 1e7 });
+});
+
+test('最晚当日上传按北京时间的时分比较，仅本人当前设备有效活跃日参与，调用量并列取早', async t => {
+  const f = fixture(t);
+  f.day('2026-01-02', 0, { requests: 17, updated: Date.parse('2026-01-02T15:07:02Z') });
+  f.day('2026-01-03', 10, { requests: 17, updated: Date.parse('2026-01-03T23:07:59.999+08:00') });
+  f.day('2026-02-10', 30, { requests: 0, updated: Date.parse('2026-02-10T20:56:00+08:00') });
+  f.day('2026-02-11', 0, { updated: Date.parse('2026-02-11T23:59:00+08:00') });
+  f.day('2026-01-02', 1, { uid: 2, requests: 1000, updated: Date.parse('2026-01-02T23:56:00+08:00') });
+  f.day('2026-01-02', 2, { device: 'other', requests: 999, updated: Date.parse('2026-01-02T23:45:00+08:00') });
+  f.db.exec('UPDATE users SET rank_hidden=1 WHERE id=1');
+  const result = (await f.req(annual + '?user_id=2&device_id=other')).data;
+  assert.deepEqual(result.latest_upload, { day: '2026-01-02', time: '23:07', basis: 'same_day_last_write' });
+  assert.deepEqual(result.request_peak, { day: '2026-01-02', requests: 17 });
+  assert.deepEqual(result.peak, { day: '2026-02-10', tokens: 30 });
+  assert.doesNotMatch(JSON.stringify(result), /updated_at|source_at|device_id|user_id|23:45|23:56|23:59/);
+  f.db.exec("UPDATE usage_sync_state SET device_id='other' WHERE user_id=1");
+  const switched = (await f.req(annual)).data;
+  assert.deepEqual(switched.latest_upload, { day: '2026-01-02', time: '23:45', basis: 'same_day_last_write' });
+  assert.deepEqual(switched.request_peak, { day: '2026-01-02', requests: 999 });
+});
+
+test('北京时间跨年按日分开，午夜有效，超过当前时间一毫秒、无效时间和未来日均不入选', async t => {
+  const f = fixture(t, '2025-12-31T16:00:00.000Z');
+  f.day('2025-12-31', 12, { requests: 77, updated: Date.now() - 1 });
+  f.day('2026-01-01', 3, { requests: 0, updated: Date.now() + 1 });
+  f.day('2026-01-02', 1, { requests: 99, updated: Date.parse('2026-01-02T23:59:59+08:00') });
+  const old = (await f.req(annual + '?year=2025')).data;
+  assert.deepEqual(old.latest_upload, { day: '2025-12-31', time: '23:59', basis: 'same_day_last_write' });
+  assert.deepEqual(old.request_peak, { day: '2025-12-31', requests: 77 });
+  const initial = (await f.req(annual)).data;
+  assert.equal(initial.latest_upload, null);
+  assert.equal(initial.request_peak, null);
+  f.advance(1);
+  const current = (await f.req(annual)).data;
+  assert.deepEqual(current.latest_upload, { day: '2026-01-01', time: '00:00', basis: 'same_day_last_write' });
+  assert.notEqual(current.snapshot, initial.snapshot);
+  for (const stamp of [0, -1, Date.now() - 2, Date.now() - 0.5, Number.MAX_SAFE_INTEGER, 'invalid']) {
+    f.db.prepare("UPDATE daily_totals SET updated_at=? WHERE day='2026-01-01'").run(stamp);
+    assert.equal((await f.req(annual)).data.latest_upload, null);
+  }
+});
+
+test('真实上报按服务端时间取值，跨日重建覆盖后不回推源时间、心跳或账号首次上传时间', async t => {
+  const f = fixture(t, '2025-12-31T23:42:01+08:00');
+  f.db.exec("INSERT INTO connect_tokens(token,user_id,created_at) VALUES('client',1,1)");
+  const source = {
+    v: 2, device_id: 'selected', timezone: 'Asia/Shanghai', token_basis: 'upstream_total',
+    full: true, complete: true, client_version: '0.2.26', collector_version: '1.8.3',
+    days: [{ day: '2025-12-31', tokens: 8, input_tokens: 2, output_tokens: 6, requests: 3,
+      cache_read: 0, cache_write: 0, tools: [], models: [] }],
+  };
+  async function upload(data) {
+    const request = new Request('https://rank.test/report', { method: 'POST',
+      headers: { authorization: 'Bearer client', 'content-type': 'application/json' }, body: JSON.stringify(data) });
+    const response = await worker.fetch(request, f.env);
+    assert.equal(response.status, 200);
+    return response.json();
+  }
+  await upload({ ...source, source_at: Date.now() - 3600000 });
+  const first = (await f.req(annual)).data;
+  assert.deepEqual(first.latest_upload, { day: '2025-12-31', time: '23:42', basis: 'same_day_last_write' });
+  const stamp = Date.parse('2025-12-31T23:59:00+08:00');
+  f.db.prepare(`INSERT INTO sync_agents(user_id,device_id,client_version,platform,state,event_at,last_seen_at)
+    VALUES(1,'selected','0.2.26','darwin','ok',?,?)`).run(stamp, stamp);
+  f.advance(18 * 60 * 1000);
+  const rebuilt = await upload({ ...source, source_at: stamp, replace: {
+    id: 'a'.repeat(32), batch_index: 0, batch_count: 1, total_days: 1,
+  } });
+  assert.equal(rebuilt.committed, true);
+  const historical = (await f.req(annual + '?year=2025')).data;
+  assert.equal(historical.latest_upload, null);
+  assert.deepEqual(historical.request_peak, { day: '2025-12-31', requests: 3 });
+  assert.deepEqual(historical.summary, first.summary);
+  assert.notEqual(historical.snapshot, first.snapshot);
+  const current = (await f.req(annual)).data;
+  assert.equal(current.latest_upload, null);
+  assert.equal(current.reported_days, 0);
+});
+
+test('最晚上传快照只随可见日期或分钟变化，不因重复写入的毫秒、次要记录变化而失效', async t => {
+  const f = fixture(t);
+  f.day('2026-02-01', 7, { updated: Date.parse('2026-02-01T21:06:00+08:00') });
+  f.day('2026-02-02', 3, { updated: Date.parse('2026-02-02T12:10:00+08:00') });
+  const first = (await f.req(annual)).data;
+  const write = f.db.prepare('UPDATE daily_totals SET updated_at=? WHERE day=?');
+  write.run(Date.parse('2026-02-01T21:06:59.999+08:00'), '2026-02-01');
+  write.run(Date.parse('2026-02-02T20:00:00+08:00'), '2026-02-02');
+  assert.deepEqual((await f.req(annual)).data, first);
+  const card = (await f.req(share, 1, payload(first))).data;
+  write.run(Date.parse('2026-02-01T21:07:00+08:00'), '2026-02-01');
+  const changed = await f.req(share, 1, payload(first));
+  assert.equal(changed.status, 409);
+  assert.equal(changed.data.code, 'YEAR_CHANGED');
+  const latest = (await f.req(annual)).data;
+  assert.equal(latest.latest_upload.time, '21:07');
+  assert.deepEqual((await f.req(share, 1, payload(latest))).data, card);
+  assert.equal(f.count(), 1);
 });
 
 test('工具、模型只汇总已上报的具名明细，忽略损坏和未分类项，各自取前三', async t => {
@@ -166,11 +271,15 @@ test('年度路由拒绝越界、歧义年份、未登录、停用、旧统计�
 
 test('独立年度分享端点只保存年度汇总，公开字段严格受限；可复用、撤销和注销，禁止 PK', async t => {
   const f = fixture(t);
-  f.day('2024-06-02', 77, { requests: 17, tools: [['private-tool', 77]], models: [['private-model', 77]] });
+  f.day('2024-06-02', 77, { requests: 17, tools: [['private-tool', 77]], models: [['private-model', 77]],
+    updated: Date.parse('2024-06-02T23:50:15+08:00') });
   f.day('2024-06-03', 0);
   f.day('2024-06-04', 99, { uid: 2 });
   f.db.exec('UPDATE users SET rank_hidden=1 WHERE id=1');
-  const body = payload((await f.req(annual + '?year=2024')).data);
+  const report = (await f.req(annual + '?year=2024')).data;
+  assert.equal(report.latest_upload.time, '23:50');
+  assert.equal(report.request_peak.requests, 17);
+  const body = payload(report);
   const result = await f.req(share, 1, body);
   assert.equal(result.status, 200);
   const card = result.data, path = '/api/shares/' + card.id;
@@ -219,6 +328,7 @@ test('年度分享拒绝伪造、群榜和其他类型参数，误用旧接口�
   for (const fields of [
     { year: '2026' }, { year: 1999 }, { year: 2027 }, { year: null }, { year_snapshot: null },
     { user_id: 2 }, { summary: { tokens: 9999 } }, { tokens: 9999 }, { from: '2000-01-01' },
+    { latest_upload: { time: '23:35' } }, { request_peak: { requests: 900 } },
     { group_id: 'g1' }, { include_ranking: true }, { style: 'comparison' }, { source_id: 'other' }, { period: 'all' },
   ]) assert.equal((await f.req(share, 1, { ...body, ...fields })).status, 400, JSON.stringify(fields));
   assert.equal((await f.req(share + '?group_id=g1', 1, body)).status, 400);

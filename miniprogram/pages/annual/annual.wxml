@@ -123,13 +123,15 @@
             <block wx:elif="{{slide.id === 'peak'}}">
               <view class="ticket-line"></view>
               <view class="headline appear">
-                <view class="title">{{v.peakText}}</view>
-                <view class="sub">{{v.peakExact}} tokens</view>
+                <view class="title">{{callSide ? v.callDay : v.peakText}}</view>
+                <view class="sub">{{callSide ? v.callCount + ' 次调用' : v.peakExact + ' tokens'}}</view>
               </view>
-              <view class="stamp"><text>单日</text><text>最高</text></view>
+              <view wx:if="{{callSide}}" class="stamp"><text>调用</text><text>最多</text></view>
+              <view wx:else class="stamp"><text>用量</text><text>最高</text></view>
               <view class="foot">
-                <view class="summary">这一天，占了 {{v.peakRatio}}</view>
-                <view class="detail">按 {{v.range}} 总用量计算</view>
+                <view class="summary">{{callSide ? '调用最多的一天' : '用量最高的一天'}}</view>
+                <view class="detail">占本年{{callSide ? '调用次数的 ' + v.callRatio : '总用量的 ' + v.peakRatio}}</view>
+                <view wx:if="{{v.peakAmount && v.callDay}}" class="flip" bindtap="flipTicket" aria-role="button">{{callSide ? '看用量峰值' : '看调用峰值'}}</view>
               </view>
             </block>
 
@@ -152,6 +154,21 @@
                 </view>
               </view>
               <view class="kit-note">按已同步的{{dimension === 'tools' ? '工具' : '模型'}}用量排序 · 仅自己可见</view>
+            </block>
+
+            <block wx:elif="{{slide.id === 'clock'}}">
+              <view class="headline appear">
+                <view class="title">最晚的当日同步</view>
+                <view class="sub">{{v.clock.day}} · 北京时间</view>
+              </view>
+              <view class="dial" aria-hidden="true">
+                <view wx:for="{{marks}}" wx:key="*this" class="mark" style="transform:rotate({{item}}deg)"></view>
+                <view class="hand hour" style="transform:rotate({{v.clock.hour}}deg)"></view>
+                <view class="hand minute" style="transform:rotate({{v.clock.minute}}deg)"></view>
+                <view class="hub"></view>
+              </view>
+              <view class="readout">{{v.clock.time}}</view>
+              <view class="clock-note">只比较仍有记录的当日上传，已排除跨日补传</view>
             </block>
 
             <block wx:elif="{{slide.id === 'streak'}}">
