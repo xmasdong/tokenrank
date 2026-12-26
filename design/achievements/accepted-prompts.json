@@ -1,0 +1,80 @@
+{
+  "generation": "built-in-image_gen",
+  "transparent_background": true,
+  "style_reference": "design/achievements/concepts/code-creation-enamel.webp",
+  "base_prompt": "Use case: stylized-concept. Asset type: ONE standalone collectible achievement badge draft for TokenRank, a WeChat mini-program about coding with AI, useful creations and real usage milestones.\nInput image: STYLE REFERENCE ONLY. Copy the restrained soft-enamel / very shallow 3D relief craftsmanship, ivory and forest-green enamel, thin satin nickel edge, tiny muted orange accent. DO NOT copy its code-bracket / cube / node-bridge silhouette. Replace the silhouette completely with the subject below.\nThe outline of the depicted object IS the badge: no common outer circle, shield, octagon, medallion, rectangular app-icon plate or backing. Each concept must have its own obvious compact silhouette. An actual refined collectible enamel pin, low 3D relief, large simple shapes, modest 3-mm depth, precise clean metal seams, soft upper-left studio lighting, nearly front-facing with tiny isometric tilt, not photoreal jewelry or game loot.\nExactly ONE complete badge centered, generously fits inside a square with equal breathing room, object about 76% of canvas. Fully transparent alpha background. It must stay recognizable at 96 px.\nNo words, letters, digits, brand logos, T letter, QR code, labels, watermark, pedestal, floor, exterior cast shadow, coins, currency symbols, diamonds, gemstones, crowns, laurel, wings attached as ornament, explosion, aura, neon, purple or gradient background. Sparse details, no busy etched circuits everywhere. Any paper wings explicitly requested are the subject, not ornamental trophy wings.\nSubject: ",
+  "subjects": [
+    {
+      "id": "terminal",
+      "name": "终端",
+      "group": "编码",
+      "subject": "A freestanding miniature command terminal panel: a shallow dark forest-green bent metal screen surface with a crisp raised ivory command-chevron and a short muted-orange cursor bar. Two very small metallic fasteners in the top edge. Slightly folded lower-right foot gives a distinctive asymmetrical silhouette. Wide horizontal form, clean open cutout at the little folded foot. Not a device mockup or a full laptop; just the sculptural terminal panel pin."
+    },
+    {
+      "id": "code-leaves",
+      "name": "代码折页",
+      "group": "编码",
+      "subject": "An open folded code folio made of three broad layered ivory enamel page planes forming a shallow open-book V outline. A dark forest-green angular code-brace cutout is integrated in each outer page edge, a tiny orange join in the central metal hinge. Broad clearly separated planes, no writing or text. The silhouette is a compact open folio, not the brackets-and-cube of the reference."
+    },
+    {
+      "id": "neural-core",
+      "name": "神经芯核",
+      "group": "AI 协作",
+      "subject": "A compact neural processor core: a dark forest-green central chip body with a slightly chamfered asymmetric hexagonal silhouette and three short satin nickel connector pins on each of two sides. In the ivory inset, four broad simple connected node paths converge into one small muted-orange central node, forming a minimal neural topology. No brain, robot, face or glow. Readable branching geometry, sparse details."
+    },
+    {
+      "id": "linked-loops",
+      "name": "双环协作",
+      "group": "AI 协作",
+      "subject": "Two interlocking folded enamel ribbon loops, one forest-green and one ivory, crossing into a compact diagonal figure-eight silhouette with two large clear negative-space openings. A single small muted-orange joining notch at the crossing. Each ribbon has shallow sculpted thickness and a fine satin nickel perimeter. No chain links array, no hands, no hearts, no infinity text; a refined physical two-loop collaboration sculpture."
+    },
+    {
+      "id": "build-modules",
+      "name": "构建模块",
+      "group": "产出",
+      "subject": "Three finished opaque ivory architectural module blocks assemble into one compact stepped construction. A short forest-green structural spine supports them, a single small muted-orange insertion seam marks the final module. Distinct low stair-step skyline outline with one open square negative-space gap under the raised module. Solid matte enamel, no gemstones, shipping box, glyph or check mark. Clear construction / building artifact."
+    },
+    {
+      "id": "release-plane",
+      "name": "发布纸翼",
+      "group": "产出",
+      "subject": "One beautifully folded ivory paper airplane formed in very shallow metal-backed enamel. An exposed forest-green underside makes the central fold readable; a tiny muted-orange inset completion notch sits near the wing root. The airplane points diagonally upward, with a crisp asymmetric arrow / folded-paper silhouette and two broad clean wing planes. No trails, stars, clouds, rocket, ornamental wings or surrounding badge plate."
+    },
+    {
+      "id": "value-bridge",
+      "name": "价值之桥",
+      "group": "价值",
+      "subject": "A small freestanding sculptural arch bridge with two broad ivory piers and one forest-green slightly raised span joining them. A tiny muted-orange keystone joins the middle of the span. The open arch is a large obvious negative-space cutout. Strong wide bridge silhouette, minimal three-piece construction, no landscape, river or background. Communicates connecting useful work to use, no money symbols."
+    },
+    {
+      "id": "impact-beacon",
+      "name": "成果灯塔",
+      "group": "价值",
+      "subject": "A compact contemporary lighthouse / signal beacon sculpture with a slender tapered ivory tower, a restrained forest-green band and a tiny warm muted-orange lamp inside the top enclosure. One small projecting metal ledge gives an asymmetric recognizable silhouette; a quiet green foot stabilizes the tower. No light beams, glow aura, star, coast, rocks or scene. Minimal precise geometry, an upright collectible enamel beacon."
+    },
+    {
+      "id": "steady-flame",
+      "name": "持续火种",
+      "group": "坚持",
+      "subject": "A single compact softly folded flame silhouette: a broad forest-green outer flame curls around an ivory inner flame, with one tiny muted-orange seed at the base. One large clear teardrop negative-space opening, thin satin nickel edge, gently sculpted enamel planes. Refined and calm, not a fire emoji, cartoon, actual burning fire or orange blazing flame. No detached sparks, stars, rays or base plate."
+    },
+    {
+      "id": "upload-calendar",
+      "name": "连续日历",
+      "group": "坚持",
+      "subject": "A miniature freestanding calendar leaf with two open satin nickel binder loops above a slightly folded ivory page. Three broad short forest-green raised day tiles and one small muted-orange completed-day inset form a minimal quiet grid. No numerals, writing or text. The outline includes the two open loops and an asymmetric folded bottom corner. Low relief, no outer rectangular app-icon backing."
+    },
+    {
+      "id": "milestone-peaks",
+      "name": "刻度山峰",
+      "group": "用量里程碑",
+      "subject": "Three compact broad stepped mountain / measurement peaks in overlapping shallow relief, ivory front ridge, forest-green back ridge and a single small muted-orange summit notch. Distinct irregular three-peak skyline, each mountain has one clean simple geometric facet; a tiny engraved measurement notch only on the low edge. No snow scene, landscape, glass, crystal or gemstone look. Reads as a precise ascent / volume milestone pin, not a wealth badge."
+    },
+    {
+      "id": "usage-orbit",
+      "name": "累计轨道",
+      "group": "用量里程碑",
+      "subject": "One broad forest-green elliptical orbital ribbon wraps around three compact stacked opaque ivory rectangular measurement blocks. A tiny muted-orange block locks into the orbit at one side. Very clear wide ellipse silhouette with open negative space around the central blocks, restrained shallow enamel depth, satin nickel edging. No planet, stars, coin, gem, magic aura or space background. A physical accumulation / measurement sculpture, sparse and readable."
+    }
+  ]
+}

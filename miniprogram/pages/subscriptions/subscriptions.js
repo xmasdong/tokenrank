@@ -6,6 +6,9 @@ const loadImage = (canvas, src) => new Promise(resolve => { const img = canvas.c
 const DISPLAY_KEY = 'subscription_display_currency';
 const readDisplay = () => { try { return CURRENCIES.find(c => c.key === wx.getStorageSync(DISPLAY_KEY))?.key || 'CNY'; } catch { return 'CNY'; } };
 Page({
+  onShareAppMessage() {
+    return { title: 'Token 群排名 · AI 订阅记录', path: '/pages/subscriptions/subscriptions', imageUrl: '/assets/share-cover.png' };
+  },
   data: { loading: true, error: '', view: null, posterBusy: false, currencyLabels: CURRENCIES.map(c => `${c.label} ${c.symbol}`), currencyIndex: 0 },
   onShow() {
     this._visible = true;

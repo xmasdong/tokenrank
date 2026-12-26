@@ -1,4 +1,5 @@
 <view class="page">
+  <view class="data-share-actions"><button open-type="share">转发小程序</button></view>
   <view wx:if="{{loading}}" class="state">正在读取订阅…</view>
   <block wx:elif="{{view}}">
     <view wx:if="{{view.empty}}" class="card empty">

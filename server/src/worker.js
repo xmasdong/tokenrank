@@ -734,12 +734,23 @@ async function joinGroup(request, env) {
 async function myGroups(request, env) {
   const user = await sessionUser(request, env);
   if (!user) return jsonError(401, '请先登录');
+  // Aggregate each member's public history once, even when several of my groups overlap.
+  // Hidden members count toward group size but cannot advance its last update.
   const rows = await env.DB.prepare(`
-    SELECT g.id, g.name, mm.hidden AS my_hidden,
-           (SELECT COUNT(*) FROM rank_group_members m WHERE m.group_id = g.id) AS members
-    FROM rank_groups g
-    JOIN rank_group_members mm ON mm.group_id = g.id AND mm.user_id = ?1
-    ORDER BY g.created_at DESC LIMIT 50`).bind(user.id).all();
+    WITH members AS (
+      SELECT m.group_id, m.user_id, m.hidden, me.hidden AS my_hidden
+      FROM rank_group_members me JOIN rank_group_members m ON m.group_id = me.group_id
+      WHERE me.user_id = ?1
+    ), latest AS (
+      SELECT user_id, MAX(updated_at) AS last_update FROM public_usage
+      WHERE user_id IN (SELECT user_id FROM members WHERE hidden = 0)
+      GROUP BY user_id
+    )
+    SELECT g.id, g.name, m.my_hidden, COUNT(*) AS members, MAX(l.last_update) AS updated_at
+    FROM members m JOIN rank_groups g ON g.id = m.group_id
+    LEFT JOIN latest l ON l.user_id = m.user_id AND m.hidden = 0
+    GROUP BY g.id, g.name, m.my_hidden
+    ORDER BY members DESC, updated_at DESC, g.id ASC LIMIT 50`).bind(user.id).all();
   return Response.json({ groups: rows.results });
 }
 

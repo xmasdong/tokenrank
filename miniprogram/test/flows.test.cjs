@@ -85,6 +85,39 @@ test('群榜首页加载我的群，不请求全站列表；卡片入口不绑�
   assert.equal(p.onShareAppMessage().path, '/pages/group/group?enter=1');
 });
 
+test('群列表缓存命中时按参与人数与更新时间排序，不修改原始缓存或重复请求', async () => {
+  const groups = [
+    { id: 'small-new', members: 2, updated_at: 900 }, { id: 'large-none', members: 8, updated_at: null },
+    { id: 'large-old', members: 8, updated_at: 100 }, { id: 'large-new', members: 8, updated_at: 800 },
+    { id: 'small-none-b', members: 2, updated_at: null }, { id: 'small-none-a', members: 2 },
+  ];
+  const original = structuredClone(groups);
+  let requests = 0;
+  const { p } = page('index', { peekMe: () => ({ user_id: 1 }), peekRankings: () => ({ groups }),
+    myRankings: async () => { requests++; return { groups }; } });
+  await p.load();
+  assert.deepEqual(Array.from(p.data.myGroups, g => g.id),
+    ['large-new', 'large-old', 'large-none', 'small-new', 'small-none-a', 'small-none-b']);
+  assert.deepEqual(groups, original);
+  assert.equal(requests, 0);
+});
+
+test('广场转发按允许的周期打开，订阅转发只展示固定入口和封面', () => {
+  const { p } = page('square');
+  p.onLoad({ period: 'last_month' });
+  assert.equal(p.data.period, 'last_month');
+  assert.equal(p.onShareAppMessage().path, '/pages/square/square?period=last_month');
+  const other = page('square').p;
+  other.onLoad({ period: 'week&extra=1' });
+  assert.equal(other.data.period, 'day');
+  const subscriptions = page('subscriptions').p;
+  subscriptions.setData({ view: { name: '私有订阅', amount: 12345 }, posterPath: 'private.png' });
+  const card = subscriptions.onShareAppMessage();
+  assert.equal(card.path, '/pages/subscriptions/subscriptions');
+  assert.equal(card.imageUrl, '/assets/share-cover.png');
+  assert.doesNotMatch(JSON.stringify(card), /私有订阅|12345|private/);
+});
+
 test('广场切换周期后，迟到的旧响应不能覆盖新周期', async () => {
   const pending = new Map();
   const { p } = page('square', { fetchLeaderboard: ({ period }) => new Promise(resolve => pending.set(period, resolve)) });

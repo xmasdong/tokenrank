@@ -1,6 +1,8 @@
 const api = require('../../utils/api');
 const { trendsView } = require('../../utils/history');
+const { insightImages } = require('../../utils/insight-poster');
 Page({
+  ...insightImages(wx, api),
   data: { period: 'week', dimension: 'tools', metric: 'users', end: '', loading: true, error: '', report: null, loadingMore: false, moreError: '' },
   onLoad(options) { this.setData({ period: ['month','last_month'].includes(options.period) ? options.period : 'week', dimension: options.dimension === 'models' ? 'models' : 'tools',
     metric: options.metric === 'tokens' ? 'tokens' : 'users', end: options.end || '' }); wx.showShareMenu({ menus: ['shareAppMessage'], withShareTicket: true }); },
@@ -50,4 +52,5 @@ Page({
     return { title: (this.data.dimension === 'models' ? '模型' : '工具') + '趋势榜' + (r ? ' · ' + r.from.slice(5) + '—' + r.to.slice(5) : ''),
       path: '/pages/trends/trends?period=' + this.data.period + '&dimension=' + this.data.dimension + '&metric=' + this.data.metric + (r ? '&end=' + r.to : ''), imageUrl: '/assets/share-cover.png' };
   },
+  insightImageOptions() { return { kind: 'trends', dimension: this.data.dimension, metric: this.data.metric }; },
 });

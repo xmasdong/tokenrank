@@ -1,0 +1,103 @@
+{
+  "generation": "built-in-image_gen",
+  "format": "PNG with alpha",
+  "design": "distinct soft enamel silhouettes",
+  "assets": [
+    {
+      "id": "build-modules",
+      "file": "../../miniprogram/assets/badges/build-modules.png",
+      "width": 320,
+      "height": 320,
+      "bytes": 69107,
+      "sha256": "c6320e0926abaa158c4e94af07438056abd4b4beea2c10074c01086c34478619"
+    },
+    {
+      "id": "code-leaves",
+      "file": "../../miniprogram/assets/badges/code-leaves.png",
+      "width": 320,
+      "height": 320,
+      "bytes": 84581,
+      "sha256": "817306ea34e8bc21fe5d99f17d66cb26b25bf8445de965a59c4a50011b9315d5"
+    },
+    {
+      "id": "impact-beacon",
+      "file": "../../miniprogram/assets/badges/impact-beacon.png",
+      "width": 320,
+      "height": 320,
+      "bytes": 49910,
+      "sha256": "447f29265ca1d3b0146c6ac96fa532231f8879def2b07c2899b90606fbbe48c6"
+    },
+    {
+      "id": "linked-loops",
+      "file": "../../miniprogram/assets/badges/linked-loops.png",
+      "width": 320,
+      "height": 320,
+      "bytes": 76474,
+      "sha256": "d7c9260c378c9fbedfec82d31e2341c7c420b8bc19f2e8b4057bbec6b46b0234"
+    },
+    {
+      "id": "milestone-peaks",
+      "file": "../../miniprogram/assets/badges/milestone-peaks.png",
+      "width": 320,
+      "height": 320,
+      "bytes": 63234,
+      "sha256": "3ab507e7a35ace8fccbdebf0946ada8d5c6db89a5d434128c32f7f6f46b2f09a"
+    },
+    {
+      "id": "neural-core",
+      "file": "../../miniprogram/assets/badges/neural-core.png",
+      "width": 320,
+      "height": 320,
+      "bytes": 82551,
+      "sha256": "987947388f42bb15286bb616f5a0ca4175ed826551830c3544655252cc1d2de1"
+    },
+    {
+      "id": "release-plane",
+      "file": "../../miniprogram/assets/badges/release-plane.png",
+      "width": 320,
+      "height": 320,
+      "bytes": 60193,
+      "sha256": "e486932ecdc979ac166fb701f031ea438073ab43998290ea6aec723afef4e31f"
+    },
+    {
+      "id": "steady-flame",
+      "file": "../../miniprogram/assets/badges/steady-flame.png",
+      "width": 320,
+      "height": 320,
+      "bytes": 63609,
+      "sha256": "991317193de04991bf2f48fb9c5e3f14f512b91b3cde607e141790e97abd1294"
+    },
+    {
+      "id": "terminal",
+      "file": "../../miniprogram/assets/badges/terminal.png",
+      "width": 320,
+      "height": 320,
+      "bytes": 71333,
+      "sha256": "815df5190b66779d5c81376b0c68c8077685a61d09b94c5713f93c396c08a21a"
+    },
+    {
+      "id": "upload-calendar",
+      "file": "../../miniprogram/assets/badges/upload-calendar.png",
+      "width": 320,
+      "height": 320,
+      "bytes": 93111,
+      "sha256": "7ca2b289716beab8a2760690d30547ed5ea75102177178345f7d0266515db18b"
+    },
+    {
+      "id": "usage-orbit",
+      "file": "../../miniprogram/assets/badges/usage-orbit.png",
+      "width": 320,
+      "height": 320,
+      "bytes": 77306,
+      "sha256": "ff1f82f065e79f40db3765b2cee2115828db407c37d18404acfa389552c8598e"
+    },
+    {
+      "id": "value-bridge",
+      "file": "../../miniprogram/assets/badges/value-bridge.png",
+      "width": 320,
+      "height": 320,
+      "bytes": 51946,
+      "sha256": "ae05ec08a708b338a050eccf4a083e163583fab1fd2352135baf06c970520902"
+    }
+  ]
+}

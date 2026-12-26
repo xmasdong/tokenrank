@@ -2,17 +2,23 @@ const api = require('../../utils/api');
 const { PERIODS, compact } = require('../../utils/usage');
 const { presentAnalysis } = require('../../utils/analytics');
 const { openInsight } = require('../../utils/insight-access');
+const { insightImages } = require('../../utils/insight-poster');
+const VIEWS = ['donut', 'trend', 'list'];
+function shareFilters({ scope, view, metric }) {
+  return { view: VIEWS.includes(view) ? view : 'donut', metric: scope === 'public' && metric === 'people' ? 'people' : 'tokens' };
+}
 Page({
+  ...insightImages(wx, api),
   data: { scope: 'mine', period: 'day', periods: PERIODS, dimension: 'tools', tool: '', view: 'donut', metric: 'tokens',
     loading: true, error: '', report: null, focusName: '', selectedDay: null, visibleCount: 8, hasReported: false,
     audienceName: '', audience: [], audienceTotal: null, audienceLoading: false, audienceError: '',
     audienceHasMore: false, audienceSnapshot: '', audienceNext: null, gateBusy: false },
   onLoad(options) {
     const scope = options.scope === 'public' ? 'public' : 'mine';
-    this.setData({ scope, period: PERIODS.some(item => item.key === options.period) ? options.period : 'day',
+    this.setData({ scope, ...shareFilters(options), period: PERIODS.some(item => item.key === options.period) ? options.period : 'day',
       dimension: options.tool || options.dimension === 'models' ? 'models' : 'tools', tool: String(options.tool || '').slice(0, 60), focusName: String(options.name || '').slice(0, 100) });
     wx.setNavigationBarTitle?.({ title: scope === 'public' ? '广场数据分析' : '我的数据分析' });
-    if (scope === 'public') wx.showShareMenu({ menus: ['shareAppMessage'], withShareTicket: true }); else wx.hideShareMenu();
+    wx.showShareMenu({ menus: ['shareAppMessage'], withShareTicket: true });
   },
   onShow() { this._visible = true; return this.load(); },
   onHide() { this._visible = false; this._requestId = (this._requestId || 0) + 1; this._audienceVersion = (this._audienceVersion || 0) + 1;
@@ -66,7 +72,7 @@ Page({
   },
   switchView(e) {
     const view = e.currentTarget.dataset.key;
-    if (['donut','trend','list'].includes(view)) this.setData({ view, selectedDay: null });
+    if (VIEWS.includes(view)) this.setData({ view, selectedDay: null });
   },
   switchMetric(e) {
     const metric = e.currentTarget.dataset.key;
@@ -132,8 +138,16 @@ Page({
   goShareTools() { wx.navigateTo({ url: '/pages/share/share?style=tools&period=' + encodeURIComponent(this.data.period) }); },
   goMine() { wx.navigateTo({ url: api.accountState() ? '/pages/account/account' : '/pages/analysis/analysis?scope=mine&period=' + this.data.period + '&dimension=' + this.data.dimension +
     (this.data.tool ? '&tool=' + encodeURIComponent(this.data.tool) : '') }); },
-  onShareAppMessage() { return { title: `${this.data.tool ? this.data.tool + ' · ' : ''}${this.data.focusName || (this.data.dimension === 'models' ? '模型' : '工具')} · 广场使用分布`,
+  insightImageOptions() {
+    const { view, metric } = shareFilters(this.data);
+    return { kind: 'analysis', dimension: this.data.dimension, metric: view === 'donut' ? metric : 'tokens',
+      nickname: this.data.scope === 'mine' ? api.peekMe?.()?.nickname || '' : '' };
+  },
+  onShareAppMessage() { if (this.data.scope !== 'public') return { title: 'Token 群排名 · 工具与模型分析', path: '/pages/index/index', imageUrl: '/assets/share-cover.png' };
+    const { view, metric } = shareFilters(this.data);
+    return { title: `${this.data.tool ? this.data.tool + ' · ' : ''}${this.data.focusName || (this.data.dimension === 'models' ? '模型' : '工具')} · 广场使用分布`,
     path: '/pages/analysis/analysis?scope=public&period=' + this.data.period + '&dimension=' + this.data.dimension +
       (this.data.tool ? '&tool=' + encodeURIComponent(this.data.tool) : '') +
-      (this.data.focusName ? '&name=' + encodeURIComponent(this.data.focusName) : ''), imageUrl: '/assets/share-cover.png' }; },
+      (this.data.focusName ? '&name=' + encodeURIComponent(this.data.focusName) : '') +
+      '&view=' + view + '&metric=' + metric, imageUrl: '/assets/share-cover.png' }; },
 });

@@ -5,6 +5,7 @@
   <view wx:if="{{loading}}" class="state">正在读取分析数据…</view>
   <view wx:elif="{{error}}" class="state">{{error}}<button class="btn btn-ghost" bindtap="load">重试</button></view>
   <block wx:elif="{{report}}">
+    <view class="data-share-actions"><button open-type="share">{{scope === 'public' ? '转发分析' : '转发小程序'}}</button><button bindtap="shareInsightImage" loading="{{insightImageBusy}}" disabled="{{insightImageBusy}}">分享图片（{{view === 'donut' && metric === 'people' ? '常用人数' : 'Token'}}前五）</button></view>
     <view class="overview"><view class="overview-label">{{scope === 'public' ? '公开用户用量' : '我的用量'}}{{tool ? ' · ' + tool : ''}} · 含缓存</view><view class="overview-value">{{report.amount.value}}<text>{{report.amount.unit}}</text></view><view class="overview-exact">{{report.exact}} tokens</view><view class="overview-stats"><text wx:if="{{scope === 'public'}}">{{report.summary.users}} 位公开用户</text><text wx:else>{{report.summary.active_days}} 天活跃</text><text>{{tool && report.association.unlinked_tokens > 0 ? '已关联 ' : ''}}{{report.categoryCount}} 种{{dimension === 'tools' ? '工具' : '模型'}}</text><text wx:if="{{report.summary.requests !== null}}">{{report.requestsText}} 次调用</text></view><view class="range">{{report.from}} — {{report.to}} · 北京时间</view>
       <view wx:if="{{tool && report.association}}" class="association-note">模型明细已关联 {{report.association.percent}}%<text wx:if="{{report.association.unlinked_tokens > 0}}"> · 其余为未关联模型，需由{{scope === 'public' ? '对应用户' : '本机'}}更新同步器后补齐。</text></view>
     </view>
@@ -36,3 +37,4 @@
     <button wx:if="{{scope === 'public'}}" class="btn btn-ghost bottom-entry" bindtap="goMine">查看我的分析</button>
   </block>
 </view>
+<canvas type="2d" id="insightCanvas" class="export-canvas"></canvas>

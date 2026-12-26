@@ -5,6 +5,10 @@ const { presentAnalysis } = require('../../utils/analytics');
 Page({
   data: { periods: flow.PERIODS, period: 'day', entries: [], me: null, user: null, loading: true, error: '', updated_fmt: '',
     total: null, hasMore: false, nextOffset: null, snapshot: '', loadingMore: false, moreError: '', mode: 'ranking', insights: null },
+  onLoad(options = {}) {
+    if (flow.PERIODS.some(item => item.key === options.period)) this.setData({ period: options.period });
+    wx.showShareMenu({ menus: ['shareAppMessage'], withShareTicket: true });
+  },
   onShow() { this._visible = true; return this.load(); },
   onHide() { this._visible = false; this._requestId = (this._requestId || 0) + 1; this.setData({ loadingMore: false }); },
   onReachBottom() { if (!this.data.moreError) return this.loadMore(); },
@@ -94,6 +98,6 @@ Page({
   },
   goConnect() { wx.navigateTo({ url: flow.connectUrl() }); },
   goMine() { wx.switchTab({ url: '/pages/profile/profile' }); },
-  onShareAppMessage() { return this.data.mode === 'ranking' ? { title: 'AI 编码 Token 广场榜', path: '/pages/square/square', imageUrl: '/assets/share-cover.png' }
+  onShareAppMessage() { return this.data.mode === 'ranking' ? { title: 'AI 编码 Token 广场榜', path: '/pages/square/square?period=' + this.data.period, imageUrl: '/assets/share-cover.png' }
     : { title: `${this.data.mode === 'models' ? '模型' : '工具'} · 广场使用分布`, path: '/pages/analysis/analysis?scope=public&period=' + this.data.period + '&dimension=' + this.data.mode, imageUrl: '/assets/share-cover.png' }; },
 });

@@ -26,4 +26,3 @@
 .text-button { width: 100%; min-height: 44px; padding: 10px 0; margin: 0; background: transparent; color: var(--link); font-size: 14px; line-height: 24px; font-weight: 400; }
 .error-note { color: var(--danger); }
 .footnote { margin: 0 16px; font-size: 12px; line-height: 1.8; color: var(--text-secondary); }
-.page .share { width: calc(100% - 32px); margin: 20px 16px 0; }

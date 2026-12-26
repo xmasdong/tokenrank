@@ -90,7 +90,9 @@ function insightImages(wx, api) {
       if (this.data.insightImageBusy || !this.data.report) return;
       const report = this.data.report, epoch = api.accountEpoch(),presentation=this.insightImageOptions(),signature=JSON.stringify(presentation);
       const privateReport = presentation.kind === 'calendar' || this.data.scope === 'mine';
-      const current = () => this._visible && report === this.data.report && epoch === api.accountEpoch() && signature===JSON.stringify(this.insightImageOptions()) && !(privateReport && api.accountState?.());
+      // Returning to the page can reuse the same report after onHide invalidates the request.
+      const request = this._requestId;
+      const current = () => this._visible && request === this._requestId && report === this.data.report && epoch === api.accountEpoch() && signature===JSON.stringify(this.insightImageOptions()) && !(privateReport && api.accountState?.());
       if (!current()) return;
       this.setData({ insightImageBusy: true });
       try {

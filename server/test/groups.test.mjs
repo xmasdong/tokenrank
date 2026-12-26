@@ -304,6 +304,58 @@ test('多个群批量查询按参与人数及最近更新排序，保留各群�
   }
 });
 
+test('我的群先按已加入人数，再按有效用量更新时间排序；隐藏成员的更新不顶榜，读取不写入',async t=>{
+  const f=fixture(t),day=beijingDay();
+  for(let uid=4;uid<=8;uid++)f.db.prepare('INSERT INTO users(id,openid,nickname,created_at,updated_at) VALUES(?,?,?,?,?)').run(uid,'sort-user-'+uid,'成员'+uid,1,1);
+  const groups=[['large-old',[1,2,4]],['large-new',[1,7,8]],['small-new',[1,3]],['small-old',[1,5]],['small-none',[1,6]],['outside',[3,7,8]]];
+  for(const [id,members] of groups){
+    f.db.prepare('INSERT INTO rank_groups(id,name,owner_user_id,created_at) VALUES(?,?,?,?)').run(id,id,1,id==='small-none'?9999:1);
+    for(const uid of members)f.db.prepare('INSERT INTO rank_group_members(group_id,user_id,joined_at) VALUES(?,?,?)').run(id,uid,1);
+  }
+  for(const [uid,stamp] of [[2,1000],[3,3000],[4,9000],[5,2000],[7,4000]]){seedDay(f,uid,day);f.db.prepare('UPDATE daily_totals SET updated_at=? WHERE user_id=?').run(stamp,uid);}
+  f.db.prepare('UPDATE rank_group_members SET hidden=1 WHERE group_id=? AND user_id=4').run('large-old');
+  const expected=['large-new','large-old','small-new','small-old','small-none'],before=f.db.prepare('SELECT total_changes() n').get().n;
+  for(const path of ['/api/groups/mine','/api/my/rankings?period=day','/api/my/rankings?period=week','/api/my/rankings?period=month','/api/my/rankings?period=all']){
+    const result=await f.request(path);assert.equal(result.status,200);assert.deepEqual(result.data.groups.map(g=>g.id),expected);
+    assert.deepEqual(result.data.groups.map(g=>g.members),[3,3,2,2,2]);assert.deepEqual(result.data.groups.map(g=>g.updated_at),[4000,1000,3000,2000,null]);
+  }
+  assert.equal(f.db.prepare('SELECT total_changes() n').get().n,before);
+  f.db.prepare('UPDATE daily_totals SET updated_at=5000 WHERE user_id=2').run();
+  assert.deepEqual((await f.request('/api/my/rankings')).data.groups.map(g=>g.id),['large-old','large-new','small-new','small-old','small-none']);
+});
+
+test('重复成员在各群独立判断可见性，隐藏和停用用户仍计入成员数', async t => {
+  const f = fixture(t);
+  const a = (await f.resolve('only-here')).data;
+  const b = (await f.resolve('both-groups')).data;
+  for (const uid of [2, 3]) {
+    await f.resolve('only-here', uid);
+    await f.resolve('both-groups', uid);
+    seedDay(f, uid, beijingDay());
+    f.db.prepare('UPDATE daily_totals SET updated_at = ? WHERE user_id = ?').run(uid * 100, uid);
+  }
+  f.db.prepare('UPDATE rank_group_members SET hidden = 1 WHERE group_id = ? AND user_id = 3').run(a.id);
+  const list = async () => (await f.request('/api/groups/mine')).data.groups;
+  const groups = await list();
+  assert.deepEqual(groups.map(g => [g.id, g.members, g.updated_at]), [[b.id, 3, 300], [a.id, 3, 200]]);
+  f.db.exec('UPDATE users SET rank_hidden = 1 WHERE id = 3; UPDATE users SET disabled_at = 1 WHERE id = 2');
+  assert.deepEqual((await list()).map(g => [g.members, g.updated_at]), [[3, null], [3, null]]);
+});
+
+test('群列表先排序再截取50项，老的大群不会被新建小群挤掉，同值顺序稳定',async t=>{
+  const f=fixture(t);
+  for(let i=0;i<52;i++){
+    const id='new'+String(i).padStart(2,'0');f.db.prepare('INSERT INTO rank_groups(id,name,owner_user_id,created_at) VALUES(?,?,?,?)').run(id,id,1,1000+i);
+    f.db.prepare('INSERT INTO rank_group_members(group_id,user_id,joined_at) VALUES(?,?,?)').run(id,1,1);
+  }
+  f.db.prepare('INSERT INTO rank_groups(id,name,owner_user_id,created_at) VALUES(?,?,?,?)').run('oldbig','老的大群',1,1);
+  for(const uid of [1,2,3])f.db.prepare('INSERT INTO rank_group_members(group_id,user_id,joined_at) VALUES(?,?,?)').run('oldbig',uid,1);
+  for(const path of ['/api/groups/mine','/api/my/rankings']){
+    const result=(await f.request(path)).data.groups;assert.equal(result.length,50);assert.equal(result[0].id,'oldbig');assert.equal(result[0].members,3);
+    assert.deepEqual(result.slice(1).map(g=>g.id),Array.from({length:49},(_,i)=>'new'+String(i).padStart(2,'0')));
+  }
+});
+
 test('个人用量无须入群；仅返回本人，不能通过 user_id 查询其他人', async t => {
   const f = fixture(t);
   const day = beijingDay();
